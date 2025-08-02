@@ -3,4 +3,7 @@ name = "physics-forge"
 version = "0.1.0"
 description = "Real-time Physics Simulation & Visualization Toolkit"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "folium>=0.20.0",
+    "numpy>=2.3.2",
+]
