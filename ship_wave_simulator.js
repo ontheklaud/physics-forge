@@ -1,9 +1,16 @@
 // KVLCC2 Ship-Wave Interaction Simulator
 // Advanced Marine Hydrodynamics Simulation
 
-let scene, camera, renderer, controls;
+let scene, camera, renderer;
 let ship, water, waves = [];
 let particles = [];
+
+// Camera control variables
+let mouseDown = false;
+let mouseX = 0, mouseY = 0;
+let cameraDistance = 400;
+let cameraAngleX = 0, cameraAngleY = 0;
+let cameraTarget = new THREE.Vector3(0, 0, 0);
 let shipMotion = {
     surge: 0, sway: 0, heave: 0,
     roll: 0, pitch: 0, yaw: 0,
@@ -48,6 +55,7 @@ let isPaused = false;
 
 // Initialize the simulation
 function init() {
+    console.log('Initializing ship-wave simulator...');
     // Scene setup
     scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0x001122, 100, 5000);
@@ -62,15 +70,8 @@ function init() {
     camera.position.set(200, 100, 300);
     camera.lookAt(0, 0, 0);
     
-    // OrbitControls for free camera movement
-    controls = new THREE.OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.enableZoom = true;
-    controls.enablePan = true;
-    controls.maxDistance = 2000;
-    controls.minDistance = 10;
-    controls.target.set(0, 0, 0);
+    // Simple camera controls
+    setupCameraControls();
     
     // Renderer setup
     renderer = new THREE.WebGLRenderer({
@@ -448,6 +449,56 @@ function createWaterParticles() {
     return particleSystem;
 }
 
+// Setup camera controls
+function setupCameraControls() {
+    const canvas = document.getElementById('canvas');
+    
+    canvas.addEventListener('mousedown', (event) => {
+        mouseDown = true;
+        mouseX = event.clientX;
+        mouseY = event.clientY;
+    });
+    
+    canvas.addEventListener('mouseup', () => {
+        mouseDown = false;
+    });
+    
+    canvas.addEventListener('mousemove', (event) => {
+        if (!mouseDown) return;
+        
+        const deltaX = event.clientX - mouseX;
+        const deltaY = event.clientY - mouseY;
+        
+        cameraAngleY -= deltaX * 0.01;
+        cameraAngleX -= deltaY * 0.01;
+        
+        // Limit vertical rotation
+        cameraAngleX = Math.max(-Math.PI/2, Math.min(Math.PI/2, cameraAngleX));
+        
+        updateCameraPosition();
+        
+        mouseX = event.clientX;
+        mouseY = event.clientY;
+    });
+    
+    canvas.addEventListener('wheel', (event) => {
+        event.preventDefault();
+        cameraDistance += event.deltaY * 0.5;
+        cameraDistance = Math.max(20, Math.min(2000, cameraDistance));
+        updateCameraPosition();
+    });
+}
+
+// Update camera position based on angles
+function updateCameraPosition() {
+    const x = cameraDistance * Math.cos(cameraAngleX) * Math.sin(cameraAngleY);
+    const y = cameraDistance * Math.sin(cameraAngleX);
+    const z = cameraDistance * Math.cos(cameraAngleX) * Math.cos(cameraAngleY);
+    
+    camera.position.set(x, y, z);
+    camera.lookAt(cameraTarget);
+}
+
 // Calculate ship hydrostatic properties
 function calculateShipProperties() {
     // Waterplane area calculation
@@ -608,22 +659,26 @@ function setupControls() {
     document.getElementById('viewMode').addEventListener('change', (e) => {
         switch(e.target.value) {
             case 'side':
-                camera.position.set(0, 50, 400);
-                controls.target.set(0, 0, 0);
+                cameraAngleX = 0;
+                cameraAngleY = Math.PI / 2;
+                cameraDistance = 400;
                 break;
             case 'top':
-                camera.position.set(0, 500, 0);
-                controls.target.set(0, 0, 0);
+                cameraAngleX = Math.PI / 2;
+                cameraAngleY = 0;
+                cameraDistance = 500;
                 break;
             case 'front':
-                camera.position.set(400, 50, 0);
-                controls.target.set(0, 0, 0);
+                cameraAngleX = 0;
+                cameraAngleY = 0;
+                cameraDistance = 400;
                 break;
             default:
-                camera.position.set(200, 100, 300);
-                controls.target.set(0, 0, 0);
+                cameraAngleX = 0.2;
+                cameraAngleY = 0.5;
+                cameraDistance = 400;
         }
-        controls.update();
+        updateCameraPosition();
     });
 }
 
@@ -655,11 +710,6 @@ function animate(currentTime) {
         
         // Update water particles
         updateWaterParticles(deltaTime);
-        
-        // Update controls
-        if (controls) {
-            controls.update();
-        }
     }
     
     // Update FPS
@@ -740,7 +790,6 @@ window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-    if (controls) controls.update();
 });
 
 // Initialize on load
