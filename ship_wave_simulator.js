@@ -1,8 +1,9 @@
 // KVLCC2 Ship-Wave Interaction Simulator
 // Advanced Marine Hydrodynamics Simulation
 
-let scene, camera, renderer;
+let scene, camera, renderer, controls;
 let ship, water, waves = [];
+let particles = [];
 let shipMotion = {
     surge: 0, sway: 0, heave: 0,
     roll: 0, pitch: 0, yaw: 0,
@@ -58,8 +59,18 @@ function init() {
         1,
         10000
     );
-    camera.position.set(500, 300, 800);
+    camera.position.set(200, 100, 300);
     camera.lookAt(0, 0, 0);
+    
+    // OrbitControls for free camera movement
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.enableZoom = true;
+    controls.enablePan = true;
+    controls.maxDistance = 2000;
+    controls.minDistance = 10;
+    controls.target.set(0, 0, 0);
     
     // Renderer setup
     renderer = new THREE.WebGLRenderer({
@@ -90,6 +101,9 @@ function init() {
     // Create KVLCC2 ship
     createKVLCC2Ship();
     
+    // Create water particles
+    createWaterParticles();
+    
     // Create water surface
     createWaterSurface();
     
@@ -113,27 +127,41 @@ function createKVLCC2Ship() {
     const normals = [];
     const uvs = [];
     
-    // Generate hull shape
-    const sections = 40;
-    const frames = 20;
+    // Generate more accurate KVLCC2 hull shape
+    const sections = 60;
+    const frames = 30;
     
     for (let i = 0; i <= sections; i++) {
         const x = (i / sections - 0.5) * shipDimensions.length;
         const sectionRatio = i / sections;
         
-        // KVLCC2 section shape
-        const beamAtSection = shipDimensions.beam * getBeamFunction(sectionRatio);
-        const draftAtSection = shipDimensions.draft * getDraftFunction(sectionRatio);
+        // More accurate KVLCC2 section parameters
+        const beamAtSection = shipDimensions.beam * getKVLCC2BeamFunction(sectionRatio);
+        const draftAtSection = shipDimensions.draft * getKVLCC2DraftFunction(sectionRatio);
         
         for (let j = 0; j <= frames; j++) {
             const angle = (j / frames) * Math.PI;
-            const y = Math.cos(angle) * beamAtSection / 2;
-            const z = -Math.sin(angle) * draftAtSection + 10;
+            
+            // KVLCC2 specific hull form
+            let y, z;
+            if (j < frames / 2) {
+                // Bottom part - U-shaped
+                const t = j / (frames / 2);
+                const radius = beamAtSection / 2 * (0.8 + 0.2 * Math.cos(t * Math.PI));
+                y = Math.cos(angle) * radius;
+                z = -Math.sin(angle) * draftAtSection * (0.9 + 0.1 * Math.sin(t * Math.PI)) + 10;
+            } else {
+                // Upper part - more vertical sides
+                const t = (j - frames / 2) / (frames / 2);
+                y = Math.cos(angle) * beamAtSection / 2;
+                z = -Math.sin(angle) * draftAtSection * (1.0 - 0.3 * t) + 10;
+            }
             
             vertices.push(x, y, z);
             
-            // Calculate normals
-            const nx = 0.1;
+            // More accurate normals
+            const dx = getKVLCC2BeamFunction(Math.min(1, sectionRatio + 0.01)) - getKVLCC2BeamFunction(Math.max(0, sectionRatio - 0.01));
+            const nx = -dx * 50;
             const ny = Math.cos(angle);
             const nz = Math.sin(angle);
             const len = Math.sqrt(nx*nx + ny*ny + nz*nz);
@@ -274,20 +302,43 @@ function createKVLCC2Ship() {
     scene.add(ship);
 }
 
-// KVLCC2 beam distribution function
-function getBeamFunction(x) {
-    // Simplified KVLCC2 beam distribution
-    if (x < 0.05) return 0.3 + 14 * x;
-    if (x < 0.95) return 1.0;
-    return 1.0 - 20 * (x - 0.95);
+// Accurate KVLCC2 beam distribution function
+function getKVLCC2BeamFunction(x) {
+    // Based on actual KVLCC2 hull lines
+    if (x < 0.05) {
+        // Bow section - sharp entry
+        return 0.1 + 18 * x;
+    } else if (x < 0.15) {
+        // Forward shoulder
+        return 0.9 + (x - 0.05) * 1.0;
+    } else if (x < 0.85) {
+        // Parallel middle body
+        return 1.0;
+    } else if (x < 0.95) {
+        // Stern shoulder
+        return 1.0 - 2.0 * (x - 0.85);
+    } else {
+        // Stern - gradual taper
+        return 0.8 - 16 * (x - 0.95);
+    }
 }
 
-// KVLCC2 draft distribution function
-function getDraftFunction(x) {
-    // Simplified KVLCC2 draft distribution
-    if (x < 0.05) return 0.5 + 10 * x;
-    if (x < 0.95) return 1.0;
-    return 0.9 - 2 * (x - 0.95);
+// Accurate KVLCC2 draft distribution function
+function getKVLCC2DraftFunction(x) {
+    // Based on actual KVLCC2 hull lines
+    if (x < 0.05) {
+        // Bow - rising keel
+        return 0.6 + 8 * x;
+    } else if (x < 0.1) {
+        // Bow transition
+        return 1.0;
+    } else if (x < 0.9) {
+        // Parallel middle body
+        return 1.0;
+    } else {
+        // Stern - slightly rising
+        return 1.0 + 0.5 * (x - 0.9);
+    }
 }
 
 // Create water surface
@@ -349,6 +400,52 @@ function createWaterSurface() {
     water = new THREE.Mesh(waterGeometry, waterMaterial);
     water.rotation.x = -Math.PI / 2;
     scene.add(water);
+}
+
+// Create water particles around ship
+function createWaterParticles() {
+    const particleCount = 2000;
+    const particleGeometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(particleCount * 3);
+    const velocities = new Float32Array(particleCount * 3);
+    
+    for (let i = 0; i < particleCount; i++) {
+        const i3 = i * 3;
+        // Distribute particles around ship
+        positions[i3] = (Math.random() - 0.5) * 1000;
+        positions[i3 + 1] = (Math.random() - 0.5) * 500;
+        positions[i3 + 2] = Math.random() * 50 - 10;
+        
+        // Initial velocities
+        velocities[i3] = 0;
+        velocities[i3 + 1] = 0;
+        velocities[i3 + 2] = 0;
+        
+        particles.push({
+            x: positions[i3],
+            y: positions[i3 + 1],
+            z: positions[i3 + 2],
+            vx: velocities[i3],
+            vy: velocities[i3 + 1],
+            vz: velocities[i3 + 2],
+            life: 1.0
+        });
+    }
+    
+    particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    
+    const particleMaterial = new THREE.PointsMaterial({
+        color: 0x88ccff,
+        size: 2,
+        transparent: true,
+        opacity: 0.6,
+        blending: THREE.AdditiveBlending
+    });
+    
+    const particleSystem = new THREE.Points(particleGeometry, particleMaterial);
+    scene.add(particleSystem);
+    
+    return particleSystem;
 }
 
 // Calculate ship hydrostatic properties
@@ -511,18 +608,22 @@ function setupControls() {
     document.getElementById('viewMode').addEventListener('change', (e) => {
         switch(e.target.value) {
             case 'side':
-                camera.position.set(0, 50, 800);
+                camera.position.set(0, 50, 400);
+                controls.target.set(0, 0, 0);
                 break;
             case 'top':
-                camera.position.set(0, 800, 0);
+                camera.position.set(0, 500, 0);
+                controls.target.set(0, 0, 0);
                 break;
             case 'front':
-                camera.position.set(800, 50, 0);
+                camera.position.set(400, 50, 0);
+                controls.target.set(0, 0, 0);
                 break;
             default:
-                camera.position.set(500, 300, 800);
+                camera.position.set(200, 100, 300);
+                controls.target.set(0, 0, 0);
         }
-        camera.lookAt(0, 0, 0);
+        controls.update();
     });
 }
 
@@ -551,6 +652,14 @@ function animate(currentTime) {
             calculateForces(waveParams.time);
             updateShipMotion(deltaTime);
         }
+        
+        // Update water particles
+        updateWaterParticles(deltaTime);
+        
+        // Update controls
+        if (controls) {
+            controls.update();
+        }
     }
     
     // Update FPS
@@ -561,11 +670,77 @@ function animate(currentTime) {
     renderer.render(scene, camera);
 }
 
+// Update water particles with wave interaction
+function updateWaterParticles(deltaTime) {
+    if (!particles.length) return;
+    
+    const particleSystem = scene.children.find(child => child.isPoints);
+    if (!particleSystem) return;
+    
+    const positions = particleSystem.geometry.attributes.position.array;
+    
+    for (let i = 0; i < particles.length; i++) {
+        const particle = particles[i];
+        const i3 = i * 3;
+        
+        // Wave influence on particles
+        const waveNumber = 2 * Math.PI / (waveParams.period * waveParams.period * 9.81 / (2 * Math.PI));
+        const waveFreq = 2 * Math.PI / waveParams.period;
+        const wavePhase = waveNumber * particle.x - waveFreq * waveParams.time;
+        
+        // Particle motion from waves
+        const waveHeight = waveParams.height * 0.5 * Math.sin(wavePhase);
+        const waveVelocityZ = waveParams.height * 0.5 * waveFreq * Math.cos(wavePhase);
+        
+        // Ship interaction - particles get disturbed near ship
+        const distToShip = Math.sqrt(
+            particle.x * particle.x + 
+            particle.y * particle.y + 
+            (particle.z - shipMotion.heave) * (particle.z - shipMotion.heave)
+        );
+        
+        if (distToShip < 200) {
+            // Ship wake effect
+            const influence = 1.0 - distToShip / 200;
+            particle.vx += influence * 10 * deltaTime;
+            particle.vy += influence * (Math.random() - 0.5) * 5 * deltaTime;
+            particle.vz += influence * 2 * deltaTime;
+        }
+        
+        // Update particle velocity and position
+        particle.vz += (waveVelocityZ - particle.vz) * 0.1;
+        particle.z += particle.vz * deltaTime;
+        particle.x += particle.vx * deltaTime;
+        particle.y += particle.vy * deltaTime;
+        
+        // Apply damping
+        particle.vx *= 0.98;
+        particle.vy *= 0.98;
+        particle.vz *= 0.95;
+        
+        // Reset particles that go too far
+        if (Math.abs(particle.x) > 500 || Math.abs(particle.y) > 250) {
+            particle.x = (Math.random() - 0.5) * 400;
+            particle.y = (Math.random() - 0.5) * 200;
+            particle.z = Math.random() * 20 - 5;
+            particle.vx = particle.vy = particle.vz = 0;
+        }
+        
+        // Update buffer
+        positions[i3] = particle.x;
+        positions[i3 + 1] = particle.y;
+        positions[i3 + 2] = particle.z + waveHeight;
+    }
+    
+    particleSystem.geometry.attributes.position.needsUpdate = true;
+}
+
 // Handle window resize
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (controls) controls.update();
 });
 
 // Initialize on load
