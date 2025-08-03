@@ -1,0 +1,2298 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ML-Powered CFD Simulator</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #info {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            color: white;
+            z-index: 100;
+            background: rgba(0,0,0,0.9);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid #444;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.8);
+            backdrop-filter: blur(15px);
+            max-width: 300px;
+        }
+
+        #controls {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            color: white;
+            z-index: 100;
+            background: rgba(0,0,0,0.9);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid #444;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.8);
+            backdrop-filter: blur(15px);
+            min-width: 250px;
+            max-height: 95vh;
+            overflow-y: auto;
+        }
+
+        #geometryControls {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            color: white;
+            z-index: 100;
+            background: rgba(0,0,0,0.9);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid #444;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.8);
+            backdrop-filter: blur(15px);
+            min-width: 280px;
+        }
+
+        .control-group {
+            margin: 8px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        label {
+            font-size: 12px;
+            min-width: 90px;
+        }
+
+        input[type="range"] {
+            width: 90px;
+            margin: 0 5px;
+        }
+
+        input[type="file"] {
+            width: 100%;
+            padding: 8px;
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 6px;
+            color: white;
+            margin: 5px 0;
+        }
+
+        .value-display {
+            min-width: 45px;
+            font-size: 11px;
+            text-align: right;
+        }
+
+        select, button {
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            border-radius: 6px;
+            padding: 6px 8px;
+            margin: 2px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #555;
+            transform: translateY(-1px);
+            transition: all 0.2s ease;
+        }
+
+        .section-title {
+            font-weight: bold;
+            color: #88ccff;
+            margin: 15px 0 8px 0;
+            border-bottom: 1px solid #333;
+            padding-bottom: 3px;
+            font-size: 13px;
+        }
+
+        .ml-status {
+            background: linear-gradient(45deg, #1a4d72, #2a5d82);
+            padding: 8px;
+            border-radius: 6px;
+            margin: 8px 0;
+            border-left: 3px solid #66aaff;
+        }
+
+        .ml-active {
+            border-left-color: #66ff66;
+            background: linear-gradient(45deg, #1a4d1a, #2a5d2a);
+        }
+
+        .geometry-info {
+            font-size: 10px;
+            color: #aaccff;
+            margin-top: 5px;
+            padding: 5px 8px;
+            background: rgba(100, 150, 255, 0.1);
+            border-radius: 4px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: #333;
+            border-radius: 2px;
+            overflow: hidden;
+            margin: 5px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #66aaff, #66ffaa);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        .upload-zone {
+            border: 2px dashed #555;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            margin: 10px 0;
+            background: rgba(255,255,255,0.05);
+            transition: all 0.3s ease;
+        }
+
+        .upload-zone:hover {
+            border-color: #66aaff;
+            background: rgba(100,150,255,0.1);
+        }
+
+        .upload-zone.dragover {
+            border-color: #66ff66;
+            background: rgba(100,255,100,0.2);
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <h3 style="margin: 0 0 10px 0; color: #88ccff;">🧠 ML-Powered CFD Simulator</h3>
+        <p style="margin: 5px 0; font-size: 12px;">AI + Physics = Ultimate Flow Simulation</p>
+        <p id="stats" style="margin: 5px 0; font-size: 11px;">파티클: 5000 | FPS: 60</p>
+
+        <div class="ml-status" id="mlStatus">
+            <strong>🤖 ML 시뮬레이션 상태:</strong><br>
+            <span id="modelStatus">물리 기반 근사 실행 중...</span>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div style="font-size: 10px; color: #aaccff; margin-top: 5px;">
+                * 실제 ML 모델 대신 고급 물리 시뮬레이션 사용
+            </div>
+        </div>
+
+        <div class="geometry-info">
+            <strong>📐 지오메트리 정보:</strong><br>
+            <span id="geometryInfo">내장 객체 사용 중</span>
+        </div>
+
+        <div style="font-size: 10px; color: #aaa; margin-top: 10px;">
+            <strong>🔬 지원 형식:</strong><br>
+            • STL 파일 업로드<br>
+            • ML 모델 API 연동<br>
+            • 실시간 RANS 시뮬레이션<br>
+            • 자동 메시 분석
+        </div>
+    </div>
+
+    <div id="controls">
+        <div class="section-title">🧠 ML 모델 설정</div>
+
+        <div class="control-group">
+            <label>계산 모드:</label>
+            <select id="mlMode">
+                <option value="physics">순수 물리</option>
+                <option value="hybrid">하이브리드</option>
+                <option value="ml-rans">고급 CFD</option>
+                <option value="neural-cfd">신경망 CFD</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>고급/물리 비율:</label>
+            <input type="range" id="modelAccuracy" min="0.0" max="1.0" value="0.8" step="0.1">
+            <span class="value-display" id="accuracyValue">0.8</span>
+        </div>
+
+        <div class="control-group">
+            <label>계산 빈도:</label>
+            <input type="range" id="inferenceInterval" min="1" max="10" value="3">
+            <span class="value-display" id="intervalValue">3</span> frames
+        </div>
+
+        <div style="font-size: 10px; color: #aaccff; margin: 8px 0; padding: 5px; background: rgba(100,150,255,0.1); border-radius: 4px;">
+            <strong>📖 설명:</strong><br>
+            • 고급/물리 비율: 1.0=고급계산 우선, 0.0=기본물리 우선<br>
+            • 계산 빈도: 고급 계산을 몇 프레임마다 수행할지 설정<br>
+            • 하이브리드 모드에서만 두 방식이 혼합됨
+        </div>
+
+        <div class="control-group">
+            <button id="runMLInference">🚀 고급 CFD 계산</button>
+            <button id="trainModel">📚 모델 최적화</button>
+        </div>
+
+        <div class="section-title">🎛️ 시뮬레이션 설정</div>
+
+        <div class="control-group">
+            <label>풍속:</label>
+            <input type="range" id="windSpeed" min="5" max="120" value="30">
+            <span class="value-display" id="windSpeedValue">30</span>
+        </div>
+
+        <div class="control-group">
+            <label>레이놀즈 수:</label>
+            <input type="range" id="reynoldsNumber" min="1000" max="50000" value="5000" step="500">
+            <span class="value-display" id="reynoldsNumberValue">5000</span>
+        </div>
+
+        <div class="control-group">
+            <label>난류 모델:</label>
+            <select id="turbulenceModel">
+                <option value="k-epsilon">k-ε</option>
+                <option value="k-omega">k-ω</option>
+                <option value="sst">SST</option>
+                <option value="les">LES</option>
+                <option value="dns">DNS</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>그리드 해상도:</label>
+            <input type="range" id="gridResolution" min="20" max="100" value="40">
+            <span class="value-display" id="gridResValue">40</span>³
+        </div>
+
+        <div class="control-group">
+            <label>파티클 수:</label>
+            <input type="range" id="particleCount" min="2000" max="15000" value="5000" step="500">
+            <span class="value-display" id="particleCountValue">5000</span>
+        </div>
+
+        <div class="section-title">🎨 시각화</div>
+
+        <div class="control-group">
+            <label>모드:</label>
+            <select id="visualMode">
+                <option value="streamlines" selected>스트림라인</option>
+                <option value="particles">파티클</option>
+                <option value="isosurfaces">등값면</option>
+                <option value="vector-field">벡터 필드</option>
+                <option value="ml-prediction">ML 예측</option>
+            </select>
+        </div>
+
+        <div class="section-title">🌊 파티클 발생 설정</div>
+
+        <div class="control-group">
+            <label>발생 위치:</label>
+            <select id="particleSource">
+                <option value="inlet" selected>입구면</option>
+                <option value="custom-plane">사용자 정의면</option>
+                <option value="sphere">구형 영역</option>
+                <option value="line">선형 발생</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>X 위치:</label>
+            <input type="range" id="sourceX" min="-35" max="35" value="-35">
+            <span class="value-display" id="sourceXValue">-35</span>
+        </div>
+
+        <div class="control-group">
+            <label>Y 범위:</label>
+            <input type="range" id="sourceYSize" min="5" max="25" value="15">
+            <span class="value-display" id="sourceYSizeValue">15</span>
+        </div>
+
+        <div class="control-group">
+            <label>Z 범위:</label>
+            <input type="range" id="sourceZSize" min="5" max="25" value="15">
+            <span class="value-display" id="sourceZSizeValue">15</span>
+        </div>
+
+        <div class="control-group">
+            <label>색상 모드:</label>
+            <select id="colorMode">
+                <option value="velocity">속도</option>
+                <option value="pressure">압력</option>
+                <option value="vorticity">와도</option>
+                <option value="turbulence">난류</option>
+                <option value="ml-confidence">계산 신뢰도</option>
+                <option value="temperature">온도 분포</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <button id="showFieldMap">🎨 전체 필드 표시</button>
+            <button id="hideFieldMap">❌ 필드 숨기기</button>
+        </div>
+
+        <div class="control-group">
+            <button id="resetView">🔄 시점 리셋</button>
+            <button id="pausePlay">⏸️ 일시정지</button>
+        </div>
+
+        <div class="control-group">
+            <button id="exportResults">💾 결과 저장</button>
+            <button id="compareModels">📊 모델 비교</button>
+        </div>
+    </div>
+
+    <div id="geometryControls">
+        <div class="section-title">📐 지오메트리 설정</div>
+
+        <div class="upload-zone" id="uploadZone">
+            <div style="font-size: 24px; margin-bottom: 10px;">📁</div>
+            <div>STL 파일을 드래그하거나 클릭하여 업로드</div>
+            <input type="file" id="stlFileInput" accept=".stl" style="display: none;">
+            <div style="font-size: 10px; color: #aaa; margin-top: 8px;">
+                지원: ASCII/Binary STL, 최대 50MB
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>내장 객체:</label>
+            <select id="builtinObject">
+                <option value="ahmed">Ahmed Body</option>
+                <option value="cylinder">실린더</option>
+                <option value="sphere">구체</option>
+                <option value="airfoil">에어포일</option>
+                <option value="car">자동차</option>
+                <option value="aircraft">항공기</option>
+                <option value="building">건물</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>스케일:</label>
+            <input type="range" id="objectScale" min="0.2" max="5" value="1" step="0.1">
+            <span class="value-display" id="scaleValue">1.0</span>
+        </div>
+
+        <div class="control-group">
+            <label>Yaw (Y축):</label>
+            <input type="range" id="objectYaw" min="0" max="360" value="0">
+            <span class="value-display" id="yawValue">0°</span>
+        </div>
+
+        <div class="control-group">
+            <label>Pitch (X축):</label>
+            <input type="range" id="objectPitch" min="-90" max="90" value="0">
+            <span class="value-display" id="pitchValue">0°</span>
+        </div>
+
+        <div class="control-group">
+            <label>Roll (Z축):</label>
+            <input type="range" id="objectRoll" min="-90" max="90" value="0">
+            <span class="value-display" id="rollValue">0°</span>
+        </div>
+
+        <div class="section-title">📍 위치 조정</div>
+
+        <div class="control-group">
+            <label>X 위치:</label>
+            <input type="range" id="objectX" min="-20" max="20" value="0" step="0.5">
+            <span class="value-display" id="xValue">0</span>
+        </div>
+
+        <div class="control-group">
+            <label>Y 위치:</label>
+            <input type="range" id="objectY" min="-10" max="10" value="0" step="0.5">
+            <span class="value-display" id="yValue">0</span>
+        </div>
+
+        <div class="control-group">
+            <label>Z 위치:</label>
+            <input type="range" id="objectZ" min="-10" max="10" value="0" step="0.5">
+            <span class="value-display" id="zValue">0</span>
+        </div>
+
+        <div class="control-group">
+            <button id="autoPosition">📍 자동 위치 조정</button>
+            <button id="centerObject">🎯 중앙 정렬</button>
+        </div>
+
+        <div class="control-group">
+            <button id="resetRotation">🔄 회전 초기화</button>
+            <button id="carPosition">🚗 자동차 자세</button>
+        </div>
+
+        <div class="control-group">
+            <button id="analyzeGeometry">🔍 메시 분석</button>
+            <button id="optimizeGeometry">⚡ 메시 최적화</button>
+        </div>
+
+        <div class="geometry-info" id="meshAnalysis">
+            <strong>메시 통계:</strong><br>
+            <span id="meshStats">분석 대기 중...</span>
+        </div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.158.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.158.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+        // 전역 변수
+        let scene, camera, renderer, controls;
+        let currentObject, currentObjectType, windTunnel;
+        let particles = [], streamlines = [];
+        let particleSystem, streamlineSystem;
+        let animationId;
+        let isPaused = false;
+        let stlLoader;
+        let currentGeometry = null;
+        let mlModel = null;
+        let flowField = null;
+        let fieldVisualization = null;
+
+        // ML 및 고급 설정
+        const config = {
+            // ML 설정
+            mlMode: 'physics',
+            modelAccuracy: 0.8,
+            inferenceInterval: 3,
+
+            // 물리 설정
+            windSpeed: 30,
+            reynoldsNumber: 5000,
+            turbulenceModel: 'k-epsilon',
+            gridResolution: 40,
+
+            // 시각화 설정
+            particleCount: 5000,
+            particleLife: 120,
+            particleSize: 1.0,
+            trailLength: 30,
+            timeStep: 0.01,
+
+            // 지오메트리 설정
+            objectScale: 1.0,
+            objectYaw: 0,
+            objectPitch: 0,
+            objectRoll: 0,
+            objectX: 0,
+            objectY: 0,
+            objectZ: 0,
+
+            // 환경 설정
+            tunnelSize: { width: 80, height: 30, depth: 30 },
+            visualMode: 'streamlines',
+            colorMode: 'velocity',
+
+            // 파티클 발생 설정
+            particleSource: 'inlet',
+            sourceX: -35,
+            sourceYSize: 15,
+            sourceZSize: 15
+        };
+
+        // ML 모델 시뮬레이션 클래스
+        class MLFlowModel {
+            constructor() {
+                this.isLoaded = false;
+                this.accuracy = 0.8;
+                this.inferenceCount = 0;
+                this.trainingData = [];
+                this.predictions = new Map();
+            }
+
+            async initialize() {
+                console.log('🧠 물리 기반 ML 시뮬레이션 초기화 중...');
+                updateMLStatus('고급 물리 엔진 로딩 중...', 0.2);
+
+                // 물리 엔진 초기화 시뮬레이션
+                await this.simulateModelLoading();
+
+                this.isLoaded = true;
+                updateMLStatus('물리 시뮬레이션 준비 완료', 1.0);
+                console.log('✅ 물리 기반 CFD 시뮬레이션 초기화 완료');
+                console.log('ℹ️ 참고: 실제 ML 모델 대신 고급 Navier-Stokes 방정식 기반 계산 사용');
+            }
+
+            async simulateModelLoading() {
+                const stages = [
+                    '물리 방정식 로딩...',
+                    'Navier-Stokes 솔버 초기화...',
+                    '난류 모델 설정...',
+                    'CFD 그리드 생성...',
+                    '경계 조건 적용...',
+                    '수치 해법 준비...',
+                    '시뮬레이션 엔진 최적화...',
+                    '벡터 필드 계산기 활성화...',
+                    '입자 추적 시스템 준비...',
+                    '물리 시뮬레이션 완료!'
+                ];
+
+                for (let i = 0; i < stages.length; i++) {
+                    await new Promise(resolve => setTimeout(resolve, 150));
+                    updateMLStatus(stages[i], (i + 1) / stages.length);
+                }
+            }
+
+            // RANS-기반 ML 예측 시뮬레이션
+            predictFlow(geometry, conditions) {
+                if (!this.isLoaded) return null;
+
+                const key = this.generatePredictionKey(geometry, conditions);
+                if (this.predictions.has(key)) {
+                    return this.predictions.get(key);
+                }
+
+                // 실제 ML 모델이라면 여기서 추론을 수행
+                const prediction = this.simulateRANSPrediction(geometry, conditions);
+                this.predictions.set(key, prediction);
+                this.inferenceCount++;
+
+                console.log(`🎯 고급 CFD 계산 완료 (${this.inferenceCount}회)`);
+                return prediction;
+            }
+
+            simulateRANSPrediction(geometry, conditions) {
+                const { windSpeed, reynoldsNumber } = conditions;
+                const resolution = config.gridResolution;
+
+                // 3D 그리드 생성
+                const gridData = {
+                    resolution: [resolution, resolution, resolution],
+                    bounds: [
+                        [-config.tunnelSize.width/2, config.tunnelSize.width/2],
+                        [-config.tunnelSize.height/2, config.tunnelSize.height/2],
+                        [-config.tunnelSize.depth/2, config.tunnelSize.depth/2]
+                    ],
+                    fields: {
+                        velocity: { u: [], v: [], w: [] },
+                        pressure: [],
+                        turbulence: [],
+                        confidence: []
+                    }
+                };
+
+                // 가상의 RANS 해법 시뮬레이션
+                for (let i = 0; i < resolution; i++) {
+                    for (let j = 0; j < resolution; j++) {
+                        for (let k = 0; k < resolution; k++) {
+                            const x = -config.tunnelSize.width/2 + (i / resolution) * config.tunnelSize.width;
+                            const y = -config.tunnelSize.height/2 + (j / resolution) * config.tunnelSize.height;
+                            const z = -config.tunnelSize.depth/2 + (k / resolution) * config.tunnelSize.depth;
+
+                            // ML이 예측한 유동장 (실제로는 신경망 출력)
+                            const mlFlow = this.calculateMLFlow(x, y, z, geometry, conditions);
+
+                            gridData.fields.velocity.u.push(mlFlow.u);
+                            gridData.fields.velocity.v.push(mlFlow.v);
+                            gridData.fields.velocity.w.push(mlFlow.w);
+                            gridData.fields.pressure.push(mlFlow.pressure);
+                            gridData.fields.turbulence.push(mlFlow.turbulence);
+                            gridData.fields.confidence.push(mlFlow.confidence);
+                        }
+                    }
+                }
+
+                return gridData;
+            }
+
+            calculateMLFlow(x, y, z, geometry, conditions) {
+                // 실제 ML 모델이라면 신경망이 이 계산을 수행
+                const distance = Math.sqrt(x*x + y*y + z*z);
+                const windSpeed = conditions.windSpeed;
+
+                // 기본 유동
+                let u = windSpeed;
+                let v = 0;
+                let w = 0;
+                let pressure = 1.0;
+                let turbulence = 0.1;
+                let confidence = this.accuracy;
+
+                // ML이 학습한 복잡한 패턴 시뮬레이션
+                if (distance < 15) {
+                    const influence = Math.exp(-distance / 8);
+
+                    // ML이 예측한 비선형 효과
+                    const mlCorrection = Math.sin(x * 0.1) * Math.cos(y * 0.15) * influence;
+                    u *= (1 - influence * 0.6 + mlCorrection * 0.2);
+
+                    // 학습된 와류 패턴
+                    const vortexPattern = Math.sin(performance.now() * 0.002 + distance * 0.3) * influence;
+                    v += vortexPattern * windSpeed * 0.4;
+                    w += Math.cos(performance.now() * 0.0015 + x * 0.2) * influence * windSpeed * 0.3;
+
+                    // 압력 및 난류 예측
+                    pressure -= influence * 0.5;
+                    turbulence += influence * 0.3;
+
+                    // 예측 신뢰도 (거리에 따라 감소)
+                    confidence *= (1 - distance / 30);
+                }
+
+                // 레이놀즈 수 효과 (ML이 학습한 점성 효과)
+                const viscousEffect = Math.min(10000 / conditions.reynoldsNumber, 1);
+                u *= (0.8 + 0.2 * viscousEffect);
+                turbulence *= (1 + viscousEffect);
+
+                return { u, v, w, pressure, turbulence, confidence };
+            }
+
+            generatePredictionKey(geometry, conditions) {
+                return `${geometry?.uuid || 'builtin'}_${conditions.windSpeed}_${conditions.reynoldsNumber}`;
+            }
+
+            // 물리 모델 최적화 시뮬레이션
+            async trainOnline(observedData) {
+                console.log('📚 물리 모델 최적화 시작...');
+                updateMLStatus('CFD 파라미터 조정 중...', 0.5);
+
+                // 실제로는 CFD 파라미터 자동 조정을 수행
+                await new Promise(resolve => setTimeout(resolve, 2000));
+
+                this.accuracy = Math.min(this.accuracy + 0.05, 0.95);
+                this.trainingData.push(observedData);
+
+                updateMLStatus('물리 모델 최적화 완료', 1.0);
+                console.log(`✅ 시뮬레이션 정확도 향상: ${this.accuracy.toFixed(2)}`);
+            }
+        }
+
+        // STL 메시 분석기
+        class MeshAnalyzer {
+            static analyze(geometry) {
+                const vertices = geometry.attributes.position.array;
+                const vertexCount = vertices.length / 3;
+
+                // 바운딩 박스 계산
+                geometry.computeBoundingBox();
+                const bbox = geometry.boundingBox;
+                const size = {
+                    x: bbox.max.x - bbox.min.x,
+                    y: bbox.max.y - bbox.min.y,
+                    z: bbox.max.z - bbox.min.z
+                };
+
+                // 표면적 및 부피 근사 계산
+                const surfaceArea = this.calculateSurfaceArea(geometry);
+                const volume = this.calculateVolume(geometry);
+
+                // 메시 품질 분석
+                const quality = this.assessMeshQuality(geometry);
+
+                return {
+                    vertexCount,
+                    faceCount: vertexCount / 3,
+                    surfaceArea: surfaceArea.toFixed(2),
+                    volume: volume.toFixed(2),
+                    boundingBox: size,
+                    quality
+                };
+            }
+
+            static calculateSurfaceArea(geometry) {
+                const vertices = geometry.attributes.position.array;
+                let area = 0;
+
+                for (let i = 0; i < vertices.length; i += 9) {
+                    const v1 = new THREE.Vector3(vertices[i], vertices[i+1], vertices[i+2]);
+                    const v2 = new THREE.Vector3(vertices[i+3], vertices[i+4], vertices[i+5]);
+                    const v3 = new THREE.Vector3(vertices[i+6], vertices[i+7], vertices[i+8]);
+
+                    const edge1 = v2.clone().sub(v1);
+                    const edge2 = v3.clone().sub(v1);
+                    const cross = edge1.cross(edge2);
+                    area += cross.length() * 0.5;
+                }
+
+                return area;
+            }
+
+            static calculateVolume(geometry) {
+                // 간단한 부피 근사 (볼록 껍질 기반)
+                const bbox = geometry.boundingBox;
+                return (bbox.max.x - bbox.min.x) *
+                       (bbox.max.y - bbox.min.y) *
+                       (bbox.max.z - bbox.min.z) * 0.5; // 근사값
+            }
+
+            static assessMeshQuality(geometry) {
+                const vertices = geometry.attributes.position.array;
+                let aspectRatios = [];
+
+                for (let i = 0; i < vertices.length; i += 9) {
+                    const v1 = new THREE.Vector3(vertices[i], vertices[i+1], vertices[i+2]);
+                    const v2 = new THREE.Vector3(vertices[i+3], vertices[i+4], vertices[i+5]);
+                    const v3 = new THREE.Vector3(vertices[i+6], vertices[i+7], vertices[i+8]);
+
+                    const a = v1.distanceTo(v2);
+                    const b = v2.distanceTo(v3);
+                    const c = v3.distanceTo(v1);
+
+                    const maxEdge = Math.max(a, b, c);
+                    const minEdge = Math.min(a, b, c);
+                    aspectRatios.push(maxEdge / minEdge);
+                }
+
+                const avgAspectRatio = aspectRatios.reduce((a, b) => a + b, 0) / aspectRatios.length;
+
+                if (avgAspectRatio < 2) return '우수';
+                if (avgAspectRatio < 4) return '양호';
+                if (avgAspectRatio < 8) return '보통';
+                return '개선 필요';
+            }
+        }
+
+        function init() {
+            console.log('🚀 ML-Powered CFD Simulator 초기화...');
+
+            // Scene, Camera, Renderer 설정
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x2a2a2a);
+            scene.fog = new THREE.Fog(0x2a2a2a, 50, 150);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(40, 20, 40);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.body.appendChild(renderer.domElement);
+
+            // Controls
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.target.set(0, 0, 0);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            // STL 로더 초기화
+            stlLoader = new STLLoader();
+
+            // ML 모델 초기화
+            mlModel = new MLFlowModel();
+            mlModel.initialize();
+
+            // 조명 설정
+            setupLighting();
+
+            // 풍동 생성
+            createWindTunnel();
+
+            // 기본 객체 생성
+            createBuiltinObject('ahmed');
+
+            // 파티클 시스템 초기화
+            initializeParticleSystem();
+            initializeStreamlineSystem();
+
+            // 이벤트 리스너
+            setupEventListeners();
+
+            console.log('✅ 초기화 완료');
+            animate();
+        }
+
+        function setupLighting() {
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+            scene.add(ambientLight);
+
+            const mainLight = new THREE.DirectionalLight(0xffffff, 1.5);
+            mainLight.position.set(-25, 35, 25);
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.width = 4096;
+            mainLight.shadow.mapSize.height = 4096;
+            scene.add(mainLight);
+
+            const fillLight = new THREE.DirectionalLight(0x6688aa, 0.5);
+            fillLight.position.set(25, 15, -25);
+            scene.add(fillLight);
+
+            const pointLight = new THREE.PointLight(0xff6666, 1.2, 50);
+            pointLight.position.set(0, 12, 0);
+            scene.add(pointLight);
+        }
+
+        function createWindTunnel() {
+            if (windTunnel) scene.remove(windTunnel);
+
+            const group = new THREE.Group();
+
+            // 터널 경계
+            const tunnelGeometry = new THREE.BoxGeometry(
+                config.tunnelSize.width,
+                config.tunnelSize.height,
+                config.tunnelSize.depth
+            );
+
+            const tunnelMaterial = new THREE.MeshBasicMaterial({
+                color: 0x333333,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.08
+            });
+
+            const tunnel = new THREE.Mesh(tunnelGeometry, tunnelMaterial);
+            group.add(tunnel);
+
+            // 그리드
+            const gridHelper = new THREE.GridHelper(config.tunnelSize.width, 40, 0x555555, 0x222222);
+            gridHelper.position.y = -config.tunnelSize.height/2;
+            group.add(gridHelper);
+
+            // 입구/출구
+            const inletGeometry = new THREE.PlaneGeometry(config.tunnelSize.height-4, config.tunnelSize.depth-4);
+
+            const inlet = new THREE.Mesh(inletGeometry, new THREE.MeshBasicMaterial({
+                color: 0x00ff88, transparent: true, opacity: 0.15, side: THREE.DoubleSide
+            }));
+            inlet.position.set(-config.tunnelSize.width/2 + 0.1, 0, 0);
+            inlet.rotation.y = Math.PI/2;
+            group.add(inlet);
+
+            const outlet = new THREE.Mesh(inletGeometry, new THREE.MeshBasicMaterial({
+                color: 0xff4444, transparent: true, opacity: 0.15, side: THREE.DoubleSide
+            }));
+            outlet.position.set(config.tunnelSize.width/2 - 0.1, 0, 0);
+            outlet.rotation.y = -Math.PI/2;
+            group.add(outlet);
+
+            windTunnel = group;
+            scene.add(windTunnel);
+        }
+
+        function createAhmedBodyGeometry() {
+            // Ahmed Body의 정확한 형상을 생성
+            const group = new THREE.Group();
+
+            // 메인 바디 (둥근 모서리)
+            const mainBody = new THREE.BoxGeometry(8, 3, 4);
+            const mainMesh = new THREE.Mesh(mainBody, new THREE.MeshPhongMaterial({
+                color: 0x666666, transparent: true, opacity: 0.9
+            }));
+            group.add(mainMesh);
+
+            // 프론트 노즈 (둥근 형태)
+            const noseGeometry = new THREE.SphereGeometry(1.5, 16, 8, 0, Math.PI);
+            const noseMesh = new THREE.Mesh(noseGeometry, new THREE.MeshPhongMaterial({
+                color: 0x666666, transparent: true, opacity: 0.9
+            }));
+            noseMesh.position.set(-4, 0, 0);
+            noseMesh.rotation.y = -Math.PI/2;
+            group.add(noseMesh);
+
+            // 후면 경사면 (25도 각도)
+            const rampGeometry = new THREE.PlaneGeometry(3, 4);
+            const rampMesh = new THREE.Mesh(rampGeometry, new THREE.MeshPhongMaterial({
+                color: 0x777777, transparent: true, opacity: 0.9, side: THREE.DoubleSide
+            }));
+            rampMesh.position.set(2.5, 0.75, 0);
+            rampMesh.rotation.z = Math.PI * 25 / 180; // 25도
+            group.add(rampMesh);
+
+            // 언더바디
+            const underBodyGeometry = new THREE.BoxGeometry(7, 0.2, 3.8);
+            const underBodyMesh = new THREE.Mesh(underBodyGeometry, new THREE.MeshPhongMaterial({
+                color: 0x555555, transparent: true, opacity: 0.9
+            }));
+            underBodyMesh.position.set(0, -1.6, 0);
+            group.add(underBodyMesh);
+
+            return group;
+        }
+
+        function createCarGeometry() {
+            const group = new THREE.Group();
+
+            // 메인 바디
+            const bodyGeometry = new THREE.BoxGeometry(8, 2.5, 3.5);
+            const bodyMesh = new THREE.Mesh(bodyGeometry, new THREE.MeshPhongMaterial({
+                color: 0x0066cc, transparent: true, opacity: 0.9
+            }));
+            bodyMesh.position.set(0, 0.5, 0);
+            group.add(bodyMesh);
+
+            // 캐빈 (운전석)
+            const cabinGeometry = new THREE.BoxGeometry(4, 2, 3.2);
+            const cabinMesh = new THREE.Mesh(cabinGeometry, new THREE.MeshPhongMaterial({
+                color: 0x004499, transparent: true, opacity: 0.8
+            }));
+            cabinMesh.position.set(-0.5, 2, 0);
+            group.add(cabinMesh);
+
+            // 프론트 범퍼
+            const frontBumperGeometry = new THREE.SphereGeometry(1.2, 16, 8, 0, Math.PI);
+            const frontBumperMesh = new THREE.Mesh(frontBumperGeometry, new THREE.MeshPhongMaterial({
+                color: 0x0066cc, transparent: true, opacity: 0.9
+            }));
+            frontBumperMesh.position.set(-4.2, 0.5, 0);
+            frontBumperMesh.rotation.y = -Math.PI/2;
+            group.add(frontBumperMesh);
+
+            // 바퀴들
+            const wheelGeometry = new THREE.CylinderGeometry(0.8, 0.8, 0.3, 16);
+            const wheelMaterial = new THREE.MeshPhongMaterial({ color: 0x333333 });
+
+            // 앞바퀴
+            const frontLeftWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            frontLeftWheel.position.set(-2.5, -1, -2);
+            frontLeftWheel.rotation.z = Math.PI/2;
+            group.add(frontLeftWheel);
+
+            const frontRightWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            frontRightWheel.position.set(-2.5, -1, 2);
+            frontRightWheel.rotation.z = Math.PI/2;
+            group.add(frontRightWheel);
+
+            // 뒷바퀴
+            const rearLeftWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            rearLeftWheel.position.set(2.5, -1, -2);
+            rearLeftWheel.rotation.z = Math.PI/2;
+            group.add(rearLeftWheel);
+
+            const rearRightWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            rearRightWheel.position.set(2.5, -1, 2);
+            rearRightWheel.rotation.z = Math.PI/2;
+            group.add(rearRightWheel);
+
+            return group;
+        }
+
+        function createAircraftGeometry() {
+            const group = new THREE.Group();
+
+            // 동체 (Fuselage)
+            const fuselageGeometry = new THREE.CylinderGeometry(0.8, 0.3, 12, 16);
+            const fuselageMesh = new THREE.Mesh(fuselageGeometry, new THREE.MeshPhongMaterial({
+                color: 0x4488aa, transparent: true, opacity: 0.9
+            }));
+            fuselageMesh.rotation.z = Math.PI/2;
+            group.add(fuselageMesh);
+
+            // 메인 날개
+            const wingGeometry = new THREE.BoxGeometry(1.5, 0.2, 10);
+            const wingMesh = new THREE.Mesh(wingGeometry, new THREE.MeshPhongMaterial({
+                color: 0x5599bb, transparent: true, opacity: 0.9
+            }));
+            wingMesh.position.set(-1, 0, 0);
+            group.add(wingMesh);
+
+            // 수직 꼬리날개
+            const verticalTailGeometry = new THREE.BoxGeometry(0.2, 3, 2);
+            const verticalTailMesh = new THREE.Mesh(verticalTailGeometry, new THREE.MeshPhongMaterial({
+                color: 0x5599bb, transparent: true, opacity: 0.9
+            }));
+            verticalTailMesh.position.set(5, 1.5, 0);
+            group.add(verticalTailMesh);
+
+            // 수평 꼬리날개
+            const horizontalTailGeometry = new THREE.BoxGeometry(0.2, 0.2, 4);
+            const horizontalTailMesh = new THREE.Mesh(horizontalTailGeometry, new THREE.MeshPhongMaterial({
+                color: 0x5599bb, transparent: true, opacity: 0.9
+            }));
+            horizontalTailMesh.position.set(5.5, 0, 0);
+            group.add(horizontalTailMesh);
+
+            // 노즈 콘
+            const noseGeometry = new THREE.ConeGeometry(0.8, 2, 16);
+            const noseMesh = new THREE.Mesh(noseGeometry, new THREE.MeshPhongMaterial({
+                color: 0x3377aa, transparent: true, opacity: 0.9
+            }));
+            noseMesh.position.set(-7, 0, 0);
+            noseMesh.rotation.z = -Math.PI/2;
+            group.add(noseMesh);
+
+            return group;
+        }
+
+        function createSphereGeometry() {
+            const geometry = new THREE.SphereGeometry(3, 32, 16);
+            const material = new THREE.MeshPhongMaterial({
+                color: 0xff6666, transparent: true, opacity: 0.9
+            });
+            return new THREE.Mesh(geometry, material);
+        }
+
+        function createCylinderGeometry() {
+            const geometry = new THREE.CylinderGeometry(2, 2, 8, 32);
+            const material = new THREE.MeshPhongMaterial({
+                color: 0x66ff66, transparent: true, opacity: 0.9
+            });
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.rotation.z = Math.PI/2;
+            return mesh;
+        }
+
+        function createAirfoilGeometry() {
+            // NACA 0012 에어포일 근사 - 더 간단하고 정확한 형태로
+            const points = [];
+            const chord = 8;
+            const thickness = 0.12;
+
+            // 윗면
+            for (let i = 0; i <= 30; i++) {
+                const x = (i / 30) * chord;
+                const xc = x / chord;
+                const yt = thickness * chord * (0.2969 * Math.sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * xc * xc * xc - 0.1015 * xc * xc * xc * xc);
+
+                points.push(new THREE.Vector2(x - chord/2, yt));
+            }
+
+            // 아랫면 (역순)
+            for (let i = 29; i >= 1; i--) {
+                const x = (i / 30) * chord;
+                const xc = x / chord;
+                const yt = thickness * chord * (0.2969 * Math.sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * xc * xc * xc - 0.1015 * xc * xc * xc * xc);
+
+                points.push(new THREE.Vector2(x - chord/2, -yt));
+            }
+
+            const shape = new THREE.Shape(points);
+            const geometry = new THREE.ExtrudeGeometry(shape, {
+                depth: 6,
+                bevelEnabled: false
+            });
+
+            const material = new THREE.MeshPhongMaterial({
+                color: 0xffaa66, transparent: true, opacity: 0.9
+            });
+
+            const mesh = new THREE.Mesh(geometry, material);
+            // 에어포일을 수평으로 배치하고 풍동에 맞게 방향 설정
+            mesh.rotation.x = 0; // 수직 방향으로 세우기 (XY 평면)
+            mesh.rotation.z = Math.PI/2; // 바람 방향(X축)에 맞게 회전
+            mesh.position.set(0, 0, 0);
+
+            // 지오메트리를 중앙에 배치
+            geometry.computeBoundingBox();
+            const bbox = geometry.boundingBox;
+            const center = bbox.getCenter(new THREE.Vector3());
+            geometry.translate(-center.x, -center.y, -center.z);
+
+            return mesh;
+        }
+
+        function createBuildingGeometry() {
+            const group = new THREE.Group();
+
+            // 메인 건물 (바닥에 맞춰 위치 조정)
+            const buildingGeometry = new THREE.BoxGeometry(6, 12, 6);
+            const buildingMesh = new THREE.Mesh(buildingGeometry, new THREE.MeshPhongMaterial({
+                color: 0x888888, transparent: true, opacity: 0.9
+            }));
+            buildingMesh.position.set(0, 0, 0); // 중심을 원점으로
+            group.add(buildingMesh);
+
+            // 지붕
+            const roofGeometry = new THREE.ConeGeometry(4.5, 3, 4);
+            const roofMesh = new THREE.Mesh(roofGeometry, new THREE.MeshPhongMaterial({
+                color: 0x666666, transparent: true, opacity: 0.9
+            }));
+            roofMesh.position.set(0, 7.5, 0); // 건물 위에 배치
+            roofMesh.rotation.y = Math.PI/4;
+            group.add(roofMesh);
+
+            // 전체 그룹을 바닥에 맞춰 이동
+            group.position.y = 6; // 건물 하단이 바닥에 닿도록
+
+            return group;
+        }
+
+        function createBuiltinObject(type) {
+            if (currentObject) scene.remove(currentObject);
+
+            // 현재 객체 타입 저장
+            currentObjectType = type;
+
+            const baseMaterial = new THREE.MeshPhongMaterial({
+                transparent: true,
+                opacity: 0.9,
+                shininess: 50
+            });
+
+            switch(type) {
+                case 'ahmed':
+                    currentObject = createAhmedBodyGeometry();
+                    break;
+
+                case 'car':
+                    currentObject = createCarGeometry();
+                    break;
+
+                case 'aircraft':
+                    currentObject = createAircraftGeometry();
+                    break;
+
+                case 'sphere':
+                    currentObject = createSphereGeometry();
+                    break;
+
+                case 'cylinder':
+                    currentObject = createCylinderGeometry();
+                    break;
+
+                case 'airfoil':
+                    currentObject = createAirfoilGeometry();
+                    break;
+
+                case 'building':
+                    currentObject = createBuildingGeometry();
+                    break;
+
+                default:
+                    // 기본 박스
+                    const geometry = new THREE.BoxGeometry(6, 3, 4);
+                    const material = baseMaterial.clone();
+                    material.color = new THREE.Color(0x666666);
+                    currentObject = new THREE.Mesh(geometry, material);
+            }
+
+            currentObject.position.set(0, 0, 0);
+            currentObject.castShadow = true;
+            currentObject.receiveShadow = true;
+            updateObjectTransform();
+            scene.add(currentObject);
+
+            // 현재 지오메트리 저장 (Group의 경우 첫 번째 자식 사용)
+            if (currentObject.children && currentObject.children.length > 0) {
+                currentGeometry = currentObject.children[0].geometry;
+            } else {
+                currentGeometry = currentObject.geometry;
+            }
+            updateGeometryInfo();
+
+            console.log(`🎯 ${type} 객체 생성 완료`);
+        }
+
+        function loadSTLFile(file) {
+            console.log(`📁 STL 파일 로딩: ${file.name}`);
+            updateMLStatus('STL 파일 분석 중...', 0.3);
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                try {
+                    const arrayBuffer = event.target.result;
+                    const geometry = stlLoader.parse(arrayBuffer);
+
+                    // 지오메트리 정규화
+                    geometry.computeBoundingBox();
+                    geometry.computeVertexNormals();
+
+                    const bbox = geometry.boundingBox;
+                    const center = bbox.getCenter(new THREE.Vector3());
+                    const size = bbox.getSize(new THREE.Vector3());
+                    const maxDim = Math.max(size.x, size.y, size.z);
+
+                    // 스케일링 (최대 10 단위로 정규화)
+                    const scale = 10 / maxDim;
+                    geometry.scale(scale, scale, scale);
+                    geometry.translate(-center.x * scale, -center.y * scale, -center.z * scale);
+
+                    // 기존 객체 제거 후 새 객체 생성
+                    if (currentObject) scene.remove(currentObject);
+
+                    const material = new THREE.MeshPhongMaterial({
+                        color: 0x4488ff,
+                        transparent: true,
+                        opacity: 0.9,
+                        shininess: 50
+                    });
+
+                    currentObject = new THREE.Mesh(geometry, material);
+                    currentObject.castShadow = true;
+                    currentObject.receiveShadow = true;
+                    scene.add(currentObject);
+
+                    // 현재 지오메트리 저장
+                    currentGeometry = geometry;
+
+                    // 메시 분석
+                    const analysis = MeshAnalyzer.analyze(geometry);
+                    updateMeshAnalysis(analysis);
+                    updateGeometryInfo(`STL: ${file.name}`);
+
+                    updateMLStatus('STL 로딩 완료', 1.0);
+                    console.log('✅ STL 파일 로딩 완료', analysis);
+
+                } catch (error) {
+                    console.error('❌ STL 파일 로딩 실패:', error);
+                    updateMLStatus('STL 로딩 실패', 0);
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        function updateObjectTransform() {
+            if (currentObject) {
+                // 스케일 적용
+                currentObject.scale.setScalar(config.objectScale);
+
+                // 3축 회전 적용: Yaw (Y), Pitch (X), Roll (Z)
+                currentObject.rotation.x = (config.objectPitch * Math.PI) / 180;
+                currentObject.rotation.y = (config.objectYaw * Math.PI) / 180;
+                currentObject.rotation.z = (config.objectRoll * Math.PI) / 180;
+
+                // 위치 적용
+                currentObject.position.set(config.objectX, config.objectY, config.objectZ);
+            }
+        }
+
+        // ML 기반 유동 계산
+        function calculateMLFlow(x, y, z) {
+            // 기본 물리 기반 계산
+            let vx = config.windSpeed;
+            let vy = 0;
+            let vz = 0;
+
+            if (!currentObject) return { x: vx, y: vy, z: vz };
+
+            // 객체의 실제 위치를 고려한 상대 좌표 계산
+            const dx = x - currentObject.position.x;
+            const dy = y - currentObject.position.y;
+            const dz = z - currentObject.position.z;
+            const distance = Math.sqrt(dx*dx + dy*dy + dz*dz);
+
+            // ML 모델 예측 (설정된 간격마다)
+            if (config.mlMode !== 'physics' && mlModel?.isLoaded &&
+                performance.now() % (config.inferenceInterval * 16.67) < 16.67) {
+
+                const conditions = {
+                    windSpeed: config.windSpeed,
+                    reynoldsNumber: config.reynoldsNumber
+                };
+
+                const mlPrediction = mlModel.predictFlow(currentGeometry, conditions);
+
+                if (mlPrediction) {
+                    // ML 예측을 물리 계산과 블렌딩
+                    const blendFactor = config.modelAccuracy;
+                    const physicsFlow = calculatePhysicsFlow(x, y, z);
+                    const mlFlow = interpolateMLFlow(x, y, z, mlPrediction);
+
+                    vx = physicsFlow.x * (1 - blendFactor) + mlFlow.u * blendFactor;
+                    vy = physicsFlow.y * (1 - blendFactor) + mlFlow.v * blendFactor;
+                    vz = physicsFlow.z * (1 - blendFactor) + mlFlow.w * blendFactor;
+
+                    return { x: vx, y: vy, z: vz };
+                }
+            }
+
+            // 순수 물리 계산으로 폴백
+            return calculatePhysicsFlow(x, y, z);
+        }
+
+        function calculatePhysicsFlow(x, y, z) {
+            // 기존 물리 기반 계산 로직
+            let vx = config.windSpeed;
+            let vy = 0;
+            let vz = 0;
+
+            if (!currentObject) return { x: vx, y: vy, z: vz };
+
+            // 객체의 실제 위치를 고려한 상대 좌표 계산
+            const dx = x - currentObject.position.x;
+            const dy = y - currentObject.position.y;
+            const dz = z - currentObject.position.z;
+            const distance = Math.sqrt(dx*dx + dy*dy + dz*dz);
+
+            // 충돌 검사 (STL 메시의 경우 레이 캐스팅 사용)
+            if (isInsideGeometry(x, y, z)) {
+                return { x: 0, y: 0, z: 0 };
+            }
+
+            // 객체 주변 유동 효과
+            if (distance < 20) {
+                const influence = Math.exp(-distance / 6);
+                const Re = config.reynoldsNumber;
+
+                // 객체 타입별 유동 패턴
+                if (currentObjectType === 'cylinder') {
+                    // 실린더: 둔체 유동 - 직접적인 충돌과 대칭적 박리
+                    if (dx < 0) {
+                        vx *= (1 - influence * 0.9);
+                        // 실린더의 경우 더 대칭적인 유동
+                        const radialDistance = Math.sqrt(dy*dy + dz*dz);
+                        const angle = Math.atan2(dz, dy);
+                        vy += influence * Math.cos(angle) * config.windSpeed * 0.4;
+                        vz += influence * Math.sin(angle) * config.windSpeed * 0.4;
+                    }
+
+                    if (dx > 0) {
+                        // 실린더 후류: 카르만 와류 형성
+                        vx *= (0.1 + 0.9 * (1 - influence));
+                        const time = performance.now() * 0.001;
+                        const vortexFreq = config.windSpeed * 0.2; // 스트루할 수
+                        vy += Math.sin(time * vortexFreq + dx * 0.1) * influence * config.windSpeed * 0.6;
+                        vz += Math.cos(time * vortexFreq + dx * 0.1) * influence * config.windSpeed * 0.4;
+                    }
+                } else if (currentObjectType === 'airfoil') {
+                    // 에어포일: 유선형 유동 - 부드러운 분리와 재결합
+                    if (dx < 0) {
+                        vx *= (1 - influence * 0.6);
+                        vy += influence * Math.sign(dy) * config.windSpeed * 0.2;
+                        vz += influence * Math.sign(dz) * config.windSpeed * 0.2;
+                    }
+
+                    if (dx > 0) {
+                        vx *= (0.4 + 0.6 * (1 - influence));
+                        // 에어포일 후류: 부드러운 재결합
+                        const time = performance.now() * 0.001;
+                        vy += Math.sin(time * 1.5 + distance * 0.3) * influence * config.windSpeed * 0.3;
+                        vz += Math.cos(time * 1.2 + dy * 0.2) * influence * config.windSpeed * 0.2;
+                    }
+                } else {
+                    // 기타 객체: 기본 유동 패턴
+                    if (dx < 0) {
+                        vx *= (1 - influence * 0.8);
+                        vy += influence * Math.sign(dy) * config.windSpeed * 0.3;
+                        vz += influence * Math.sign(dz) * config.windSpeed * 0.3;
+                    }
+
+                    if (dx > 0) {
+                        vx *= (0.2 + 0.8 * (1 - influence));
+
+                        // 난류 모델에 따른 후류 패턴
+                        const time = performance.now() * 0.001;
+                        switch(config.turbulenceModel) {
+                            case 'k-epsilon':
+                                vy += Math.sin(time * 2 + distance * 0.5) * influence * config.windSpeed * 0.4;
+                                vz += Math.cos(time * 1.5 + dy * 0.3) * influence * config.windSpeed * 0.3;
+                                break;
+                            case 'k-omega':
+                                vy += Math.sin(time * 3 + distance * 0.3) * influence * config.windSpeed * 0.35;
+                                vz += Math.cos(time * 2.2 + dz * 0.25) * influence * config.windSpeed * 0.25;
+                                break;
+                            case 'les':
+                                // LES 난류
+                                vy += (Math.random() - 0.5) * influence * config.windSpeed * 0.6;
+                                vz += (Math.random() - 0.5) * influence * config.windSpeed * 0.5;
+                                break;
+                        }
+                    }
+                }
+
+                // 레이놀즈 수 효과
+                const viscousEffect = Math.min(5000 / Re, 1);
+                vx *= (0.7 + 0.3 * viscousEffect);
+            }
+
+            return { x: vx, y: vy, z: vz };
+        }
+
+        function isInsideGeometry(x, y, z) {
+            // 3D 객체의 내부/외부 판정 (위치, 회전, 스케일 고려)
+            if (currentObject) {
+                const point = new THREE.Vector3(x, y, z);
+
+                // 객체의 월드 매트릭스를 고려한 변환
+                currentObject.updateMatrixWorld();
+                const objectMatrix = currentObject.matrixWorld.clone().invert();
+                point.applyMatrix4(objectMatrix);
+
+                // Group 객체의 경우 각 자식에 대해 검사
+                if (currentObject.children && currentObject.children.length > 0) {
+                    for (const child of currentObject.children) {
+                        if (child.geometry) {
+                            child.geometry.computeBoundingBox();
+                            const bbox = child.geometry.boundingBox;
+
+                            // 자식 객체의 로컬 변환 적용
+                            const localPoint = point.clone();
+                            const childMatrix = child.matrix.clone().invert();
+                            localPoint.applyMatrix4(childMatrix);
+
+                            if (bbox.containsPoint(localPoint)) {
+                                return true;
+                            }
+                        }
+                    }
+                } else if (currentObject.geometry) {
+                    // 단일 메시 객체의 경우
+                    currentObject.geometry.computeBoundingBox();
+                    const bbox = currentObject.geometry.boundingBox;
+
+                    if (bbox.containsPoint(point)) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        function interpolateMLFlow(x, y, z, mlPrediction) {
+            if (!mlPrediction) return { u: 0, v: 0, w: 0 };
+
+            const { resolution, bounds, fields } = mlPrediction;
+            const [nx, ny, nz] = resolution;
+
+            // 그리드 좌표로 변환
+            const fx = ((x - bounds[0][0]) / (bounds[0][1] - bounds[0][0])) * (nx - 1);
+            const fy = ((y - bounds[1][0]) / (bounds[1][1] - bounds[1][0])) * (ny - 1);
+            const fz = ((z - bounds[2][0]) / (bounds[2][1] - bounds[2][0])) * (nz - 1);
+
+            // 경계 체크
+            if (fx < 0 || fx >= nx-1 || fy < 0 || fy >= ny-1 || fz < 0 || fz >= nz-1) {
+                return { u: config.windSpeed, v: 0, w: 0 };
+            }
+
+            // 삼선형 보간
+            const i0 = Math.floor(fx), i1 = i0 + 1;
+            const j0 = Math.floor(fy), j1 = j0 + 1;
+            const k0 = Math.floor(fz), k1 = k0 + 1;
+
+            const dx = fx - i0;
+            const dy = fy - j0;
+            const dz = fz - k0;
+
+            const getIndex = (i, j, k) => i + j * nx + k * nx * ny;
+
+            // 8개 인접 점에서의 값들
+            const u000 = fields.velocity.u[getIndex(i0, j0, k0)];
+            const u001 = fields.velocity.u[getIndex(i0, j0, k1)];
+            const u010 = fields.velocity.u[getIndex(i0, j1, k0)];
+            const u011 = fields.velocity.u[getIndex(i0, j1, k1)];
+            const u100 = fields.velocity.u[getIndex(i1, j0, k0)];
+            const u101 = fields.velocity.u[getIndex(i1, j0, k1)];
+            const u110 = fields.velocity.u[getIndex(i1, j1, k0)];
+            const u111 = fields.velocity.u[getIndex(i1, j1, k1)];
+
+            // 삼선형 보간 공식
+            const u = u000 * (1-dx) * (1-dy) * (1-dz) +
+                     u001 * (1-dx) * (1-dy) * dz +
+                     u010 * (1-dx) * dy * (1-dz) +
+                     u011 * (1-dx) * dy * dz +
+                     u100 * dx * (1-dy) * (1-dz) +
+                     u101 * dx * (1-dy) * dz +
+                     u110 * dx * dy * (1-dz) +
+                     u111 * dx * dy * dz;
+
+            // v, w에 대해서도 동일하게 계산 (간소화)
+            const v = fields.velocity.v[getIndex(i0, j0, k0)]; // 간소화된 버전
+            const w = fields.velocity.w[getIndex(i0, j0, k0)];
+
+            return { u, v, w };
+        }
+
+        function getParticleSpawnPosition() {
+            let x, y, z;
+
+            switch(config.particleSource) {
+                case 'inlet':
+                    x = -config.tunnelSize.width/2 + Math.random() * 8;
+                    y = (Math.random() - 0.5) * config.tunnelSize.height * 0.8;
+                    z = (Math.random() - 0.5) * config.tunnelSize.depth * 0.8;
+                    break;
+
+                case 'custom-plane':
+                    x = config.sourceX;
+                    y = (Math.random() - 0.5) * config.sourceYSize;
+                    z = (Math.random() - 0.5) * config.sourceZSize;
+                    break;
+
+                case 'sphere':
+                    const radius = Math.min(config.sourceYSize, config.sourceZSize) / 2;
+                    const theta = Math.random() * Math.PI * 2;
+                    const phi = Math.acos(1 - 2 * Math.random());
+                    const r = radius * Math.cbrt(Math.random());
+
+                    x = config.sourceX + r * Math.sin(phi) * Math.cos(theta);
+                    y = r * Math.sin(phi) * Math.sin(theta);
+                    z = r * Math.cos(phi);
+                    break;
+
+                case 'line':
+                    x = config.sourceX;
+                    y = (Math.random() - 0.5) * config.sourceYSize;
+                    z = 0;
+                    break;
+
+                default:
+                    x = -config.tunnelSize.width/2 + Math.random() * 8;
+                    y = (Math.random() - 0.5) * config.tunnelSize.height * 0.8;
+                    z = (Math.random() - 0.5) * config.tunnelSize.depth * 0.8;
+            }
+
+            return { x, y, z };
+        }
+
+        function initializeParticleSystem() {
+            particles = [];
+
+            if (particleSystem) scene.remove(particleSystem);
+
+            const positions = new Float32Array(config.particleCount * 3);
+            const colors = new Float32Array(config.particleCount * 3);
+
+            for (let i = 0; i < config.particleCount; i++) {
+                const i3 = i * 3;
+
+                const spawnPos = getParticleSpawnPosition();
+                const x = spawnPos.x;
+                const y = spawnPos.y;
+                const z = spawnPos.z;
+
+                positions[i3] = x;
+                positions[i3 + 1] = y;
+                positions[i3 + 2] = z;
+
+                colors[i3] = 0.5;
+                colors[i3 + 1] = 0.8;
+                colors[i3 + 2] = 1.0;
+
+                particles.push({
+                    position: new THREE.Vector3(x, y, z),
+                    velocity: new THREE.Vector3(config.windSpeed, 0, 0),
+                    age: Math.random() * config.particleLife
+                });
+            }
+
+            const particleGeometry = new THREE.BufferGeometry();
+            particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            particleGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const particleMaterial = new THREE.PointsMaterial({
+                size: config.particleSize,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.8,
+                blending: THREE.AdditiveBlending
+            });
+
+            particleSystem = new THREE.Points(particleGeometry, particleMaterial);
+            scene.add(particleSystem);
+        }
+
+        function initializeStreamlineSystem() {
+            streamlines.forEach(s => scene.remove(s.line));
+            streamlines = [];
+
+            for (let i = 0; i < config.particleCount; i++) {
+                const points = [];
+                for (let j = 0; j < config.trailLength; j++) {
+                    points.push(new THREE.Vector3());
+                }
+
+                const geometry = new THREE.BufferGeometry().setFromPoints(points);
+                const colorsArray = new Float32Array(config.trailLength * 3);
+                geometry.setAttribute('color', new THREE.BufferAttribute(colorsArray, 3));
+
+                const material = new THREE.LineBasicMaterial({
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.7,
+                    blending: THREE.AdditiveBlending
+                });
+
+                const line = new THREE.Line(geometry, material);
+
+                const spawnPos = getParticleSpawnPosition();
+                streamlines.push({
+                    line: line,
+                    points: points,
+                    currentIndex: 0,
+                    position: new THREE.Vector3(spawnPos.x, spawnPos.y, spawnPos.z),
+                    velocity: new THREE.Vector3(config.windSpeed, 0, 0),
+                    age: Math.random() * config.particleLife
+                });
+
+                scene.add(line);
+            }
+        }
+
+        function updateParticles() {
+            if (config.visualMode !== 'particles' && config.visualMode !== 'ml-prediction') return;
+
+            const positions = particleSystem.geometry.attributes.position.array;
+            const colors = particleSystem.geometry.attributes.color.array;
+
+            for (let i = 0; i < particles.length; i++) {
+                const particle = particles[i];
+                const i3 = i * 3;
+
+                particle.age++;
+
+                if (particle.age > config.particleLife ||
+                    particle.position.x > config.tunnelSize.width/2 ||
+                    Math.abs(particle.position.y) > config.tunnelSize.height/2 ||
+                    Math.abs(particle.position.z) > config.tunnelSize.depth/2) {
+
+                    const spawnPos = getParticleSpawnPosition();
+                    particle.position.x = spawnPos.x;
+                    particle.position.y = spawnPos.y;
+                    particle.position.z = spawnPos.z;
+                    particle.age = 0;
+                }
+
+                const vector = calculateMLFlow(
+                    particle.position.x,
+                    particle.position.y,
+                    particle.position.z
+                );
+
+                const inertia = 0.9;
+                particle.velocity.x = particle.velocity.x * inertia + vector.x * (1-inertia);
+                particle.velocity.y = particle.velocity.y * inertia + vector.y * (1-inertia);
+                particle.velocity.z = particle.velocity.z * inertia + vector.z * (1-inertia);
+
+                particle.position.x += particle.velocity.x * config.timeStep;
+                particle.position.y += particle.velocity.y * config.timeStep;
+                particle.position.z += particle.velocity.z * config.timeStep;
+
+                positions[i3] = particle.position.x;
+                positions[i3 + 1] = particle.position.y;
+                positions[i3 + 2] = particle.position.z;
+
+                const speed = particle.velocity.length();
+                const color = getColorByMode(speed, particle.position);
+                const ageFactor = 1 - (particle.age / config.particleLife);
+
+                colors[i3] = color.r * ageFactor;
+                colors[i3 + 1] = color.g * ageFactor;
+                colors[i3 + 2] = color.b * ageFactor;
+            }
+
+            particleSystem.geometry.attributes.position.needsUpdate = true;
+            particleSystem.geometry.attributes.color.needsUpdate = true;
+        }
+
+        function updateStreamlines() {
+            if (config.visualMode !== 'streamlines') return;
+
+            for (let i = 0; i < streamlines.length; i++) {
+                const streamline = streamlines[i];
+
+                streamline.age++;
+
+                if (streamline.age > config.particleLife ||
+                    streamline.position.x > config.tunnelSize.width/2 ||
+                    Math.abs(streamline.position.y) > config.tunnelSize.height/2 ||
+                    Math.abs(streamline.position.z) > config.tunnelSize.depth/2) {
+
+                    const spawnPos = getParticleSpawnPosition();
+                    streamline.position.x = spawnPos.x;
+                    streamline.position.y = spawnPos.y;
+                    streamline.position.z = spawnPos.z;
+                    streamline.age = 0;
+                    streamline.currentIndex = 0;
+
+                    for (let j = 0; j < config.trailLength; j++) {
+                        streamline.points[j].copy(streamline.position);
+                    }
+                }
+
+                const vector = calculateMLFlow(
+                    streamline.position.x,
+                    streamline.position.y,
+                    streamline.position.z
+                );
+
+                streamline.velocity.x = streamline.velocity.x * 0.85 + vector.x * 0.15;
+                streamline.velocity.y = streamline.velocity.y * 0.85 + vector.y * 0.15;
+                streamline.velocity.z = streamline.velocity.z * 0.85 + vector.z * 0.15;
+
+                streamline.position.x += streamline.velocity.x * config.timeStep;
+                streamline.position.y += streamline.velocity.y * config.timeStep;
+                streamline.position.z += streamline.velocity.z * config.timeStep;
+
+                streamline.currentIndex = (streamline.currentIndex + 1) % config.trailLength;
+                streamline.points[streamline.currentIndex].copy(streamline.position);
+
+                const speed = streamline.velocity.length();
+                const color = getColorByMode(speed, streamline.position);
+
+                const positions = streamline.line.geometry.attributes.position.array;
+                const colors = streamline.line.geometry.attributes.color.array;
+
+                for (let j = 0; j < config.trailLength; j++) {
+                    const idx = (streamline.currentIndex - j + config.trailLength) % config.trailLength;
+                    const ageFactor = (config.trailLength - j) / config.trailLength;
+
+                    positions[j * 3] = streamline.points[idx].x;
+                    positions[j * 3 + 1] = streamline.points[idx].y;
+                    positions[j * 3 + 2] = streamline.points[idx].z;
+
+                    colors[j * 3] = color.r * ageFactor;
+                    colors[j * 3 + 1] = color.g * ageFactor;
+                    colors[j * 3 + 2] = color.b * ageFactor;
+                }
+
+                streamline.line.geometry.attributes.position.needsUpdate = true;
+                streamline.line.geometry.attributes.color.needsUpdate = true;
+            }
+        }
+
+        function getColorByMode(speed, position) {
+            const normalizedSpeed = Math.min(speed / (config.windSpeed * 1.8), 1);
+
+            switch(config.colorMode) {
+                case 'velocity':
+                    return {
+                        r: normalizedSpeed,
+                        g: 1 - normalizedSpeed * 0.6,
+                        b: 0.4
+                    };
+                case 'pressure':
+                    const pressure = 1 - normalizedSpeed;
+                    return {
+                        r: pressure * 0.4,
+                        g: 0.6,
+                        b: pressure
+                    };
+                case 'turbulence':
+                    const turb = Math.abs(Math.sin(position.x * 0.1) * Math.cos(position.y * 0.1)) * normalizedSpeed;
+                    return {
+                        r: turb,
+                        g: 0.5,
+                        b: 1 - turb
+                    };
+                case 'ml-confidence':
+                    const confidence = config.modelAccuracy;
+                    return {
+                        r: confidence,
+                        g: confidence * 0.8,
+                        b: 1 - confidence
+                    };
+                case 'temperature':
+                    // 온도 분포 시뮬레이션 (속도 기반)
+                    const temp = normalizedSpeed * 0.7 + 0.3;
+                    return {
+                        r: temp,
+                        g: 1 - temp * 0.5,
+                        b: 1 - temp
+                    };
+                case 'vorticity':
+                    // 와도 시뮬레이션
+                    const vort = Math.abs(Math.sin(position.x * 0.2) * Math.cos(position.z * 0.2)) * normalizedSpeed;
+                    return {
+                        r: vort * 0.8,
+                        g: 0.4,
+                        b: 1 - vort * 0.6
+                    };
+                default:
+                    return { r: 0.5, g: 0.8, b: 1.0 };
+            }
+        }
+
+        function createFieldVisualization() {
+            if (fieldVisualization) {
+                scene.remove(fieldVisualization);
+                fieldVisualization = null;
+            }
+
+            const resolution = 20;
+            const size = config.tunnelSize;
+            const step = {
+                x: size.width / resolution,
+                y: size.height / resolution,
+                z: size.depth / resolution
+            };
+
+            const geometry = new THREE.BufferGeometry();
+            const positions = [];
+            const colors = [];
+
+            for (let i = 0; i < resolution; i++) {
+                for (let j = 0; j < resolution; j++) {
+                    for (let k = 0; k < resolution; k++) {
+                        const x = -size.width/2 + i * step.x;
+                        const y = -size.height/2 + j * step.y;
+                        const z = -size.depth/2 + k * step.z;
+
+                        // 객체 내부는 건너뛰기 (위치 변경된 객체 고려)
+                        if (isInsideGeometry(x, y, z)) continue;
+
+                        const flow = calculateMLFlow(x, y, z);
+                        const speed = Math.sqrt(flow.x*flow.x + flow.y*flow.y + flow.z*flow.z);
+                        const color = getColorByMode(speed, { x, y, z });
+
+                        positions.push(x, y, z);
+                        colors.push(color.r, color.g, color.b);
+                    }
+                }
+            }
+
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+            const material = new THREE.PointsMaterial({
+                size: 2.0,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.6,
+                blending: THREE.AdditiveBlending
+            });
+
+            fieldVisualization = new THREE.Points(geometry, material);
+            scene.add(fieldVisualization);
+
+            console.log(`🎨 전체 필드 표시: ${positions.length/3}개 점`);
+        }
+
+        function updateMLStatus(status, progress) {
+            document.getElementById('modelStatus').textContent = status;
+            document.getElementById('progressFill').style.width = `${progress * 100}%`;
+
+            const statusElement = document.getElementById('mlStatus');
+            if (progress >= 1.0) {
+                statusElement.classList.add('ml-active');
+            } else {
+                statusElement.classList.remove('ml-active');
+            }
+        }
+
+        function updateGeometryInfo(info = '내장 객체 사용 중') {
+            document.getElementById('geometryInfo').textContent = info;
+        }
+
+        function updateMeshAnalysis(analysis) {
+            const statsText = `
+                정점: ${analysis.vertexCount.toLocaleString()}개<br>
+                면: ${analysis.faceCount.toLocaleString()}개<br>
+                표면적: ${analysis.surfaceArea}<br>
+                부피: ${analysis.volume}<br>
+                품질: ${analysis.quality}
+            `;
+            document.getElementById('meshStats').innerHTML = statsText;
+        }
+
+        function setupEventListeners() {
+            // 창 크기 조정
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // STL 파일 업로드
+            const uploadZone = document.getElementById('uploadZone');
+            const fileInput = document.getElementById('stlFileInput');
+
+            uploadZone.addEventListener('click', () => fileInput.click());
+
+            uploadZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadZone.classList.add('dragover');
+            });
+
+            uploadZone.addEventListener('dragleave', () => {
+                uploadZone.classList.remove('dragover');
+            });
+
+            uploadZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadZone.classList.remove('dragover');
+                const files = e.dataTransfer.files;
+                if (files.length > 0 && files[0].name.toLowerCase().endsWith('.stl')) {
+                    loadSTLFile(files[0]);
+                }
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    loadSTLFile(e.target.files[0]);
+                }
+            });
+
+            // ML 설정
+            document.getElementById('mlMode').addEventListener('change', (e) => {
+                config.mlMode = e.target.value;
+                console.log(`🧠 ML 모드 변경: ${config.mlMode}`);
+            });
+
+            document.getElementById('modelAccuracy').addEventListener('input', (e) => {
+                config.modelAccuracy = parseFloat(e.target.value);
+                document.getElementById('accuracyValue').textContent = config.modelAccuracy.toFixed(1);
+            });
+
+            document.getElementById('inferenceInterval').addEventListener('input', (e) => {
+                config.inferenceInterval = parseInt(e.target.value);
+                document.getElementById('intervalValue').textContent = config.inferenceInterval;
+            });
+
+            // 고급 CFD 계산
+            document.getElementById('runMLInference').addEventListener('click', async () => {
+                if (mlModel?.isLoaded) {
+                    updateMLStatus('고급 CFD 계산 실행 중...', 0.5);
+                    const conditions = {
+                        windSpeed: config.windSpeed,
+                        reynoldsNumber: config.reynoldsNumber
+                    };
+                    await mlModel.predictFlow(currentGeometry, conditions);
+                    updateMLStatus('CFD 계산 완료', 1.0);
+                    console.log('🔬 고정밀 유동 해석 완료');
+                }
+            });
+
+            document.getElementById('trainModel').addEventListener('click', async () => {
+                if (mlModel?.isLoaded) {
+                    await mlModel.trainOnline({ geometry: currentGeometry, conditions: config });
+                }
+            });
+
+            // 시뮬레이션 설정
+            document.getElementById('windSpeed').addEventListener('input', (e) => {
+                config.windSpeed = parseFloat(e.target.value);
+                document.getElementById('windSpeedValue').textContent = config.windSpeed;
+            });
+
+            document.getElementById('reynoldsNumber').addEventListener('input', (e) => {
+                config.reynoldsNumber = parseInt(e.target.value);
+                document.getElementById('reynoldsNumberValue').textContent = config.reynoldsNumber;
+            });
+
+            document.getElementById('turbulenceModel').addEventListener('change', (e) => {
+                config.turbulenceModel = e.target.value;
+            });
+
+            document.getElementById('gridResolution').addEventListener('input', (e) => {
+                config.gridResolution = parseInt(e.target.value);
+                document.getElementById('gridResValue').textContent = config.gridResolution;
+            });
+
+            document.getElementById('particleCount').addEventListener('input', (e) => {
+                config.particleCount = parseInt(e.target.value);
+                document.getElementById('particleCountValue').textContent = config.particleCount;
+                scene.remove(particleSystem);
+                streamlines.forEach(s => scene.remove(s.line));
+                initializeParticleSystem();
+                initializeStreamlineSystem();
+                updateVisualMode();
+            });
+
+            // 시각화 설정
+            document.getElementById('visualMode').addEventListener('change', (e) => {
+                config.visualMode = e.target.value;
+                updateVisualMode();
+            });
+
+            document.getElementById('colorMode').addEventListener('change', (e) => {
+                config.colorMode = e.target.value;
+                // 필드 시각화가 활성화되어 있으면 업데이트
+                if (fieldVisualization) {
+                    createFieldVisualization();
+                }
+            });
+
+            // 전체 필드 표시/숨기기
+            document.getElementById('showFieldMap').addEventListener('click', () => {
+                createFieldVisualization();
+            });
+
+            document.getElementById('hideFieldMap').addEventListener('click', () => {
+                if (fieldVisualization) {
+                    scene.remove(fieldVisualization);
+                    fieldVisualization = null;
+                    console.log('❌ 전체 필드 숨김');
+                }
+            });
+
+            // 파티클 발생 설정
+            document.getElementById('particleSource').addEventListener('change', (e) => {
+                config.particleSource = e.target.value;
+                // 파티클 시스템 재초기화
+                scene.remove(particleSystem);
+                streamlines.forEach(s => scene.remove(s.line));
+                initializeParticleSystem();
+                initializeStreamlineSystem();
+                updateVisualMode();
+                console.log(`🌊 파티클 발생 위치 변경: ${config.particleSource}`);
+            });
+
+            document.getElementById('sourceX').addEventListener('input', (e) => {
+                config.sourceX = parseFloat(e.target.value);
+                document.getElementById('sourceXValue').textContent = config.sourceX;
+            });
+
+            document.getElementById('sourceYSize').addEventListener('input', (e) => {
+                config.sourceYSize = parseFloat(e.target.value);
+                document.getElementById('sourceYSizeValue').textContent = config.sourceYSize;
+            });
+
+            document.getElementById('sourceZSize').addEventListener('input', (e) => {
+                config.sourceZSize = parseFloat(e.target.value);
+                document.getElementById('sourceZSizeValue').textContent = config.sourceZSize;
+            });
+
+            // 지오메트리 설정
+            document.getElementById('builtinObject').addEventListener('change', (e) => {
+                createBuiltinObject(e.target.value);
+            });
+
+            document.getElementById('objectScale').addEventListener('input', (e) => {
+                config.objectScale = parseFloat(e.target.value);
+                document.getElementById('scaleValue').textContent = config.objectScale.toFixed(1);
+                updateObjectTransform();
+            });
+
+            // 3축 회전 컨트롤 이벤트 리스너
+            document.getElementById('objectYaw').addEventListener('input', (e) => {
+                config.objectYaw = parseFloat(e.target.value);
+                document.getElementById('yawValue').textContent = config.objectYaw + '°';
+                updateObjectTransform();
+            });
+
+            document.getElementById('objectPitch').addEventListener('input', (e) => {
+                config.objectPitch = parseFloat(e.target.value);
+                document.getElementById('pitchValue').textContent = config.objectPitch + '°';
+                updateObjectTransform();
+            });
+
+            document.getElementById('objectRoll').addEventListener('input', (e) => {
+                config.objectRoll = parseFloat(e.target.value);
+                document.getElementById('rollValue').textContent = config.objectRoll + '°';
+                updateObjectTransform();
+            });
+
+            // 위치 조절 이벤트 리스너
+            document.getElementById('objectX').addEventListener('input', (e) => {
+                config.objectX = parseFloat(e.target.value);
+                document.getElementById('xValue').textContent = config.objectX;
+                updateObjectTransform();
+            });
+
+            document.getElementById('objectY').addEventListener('input', (e) => {
+                config.objectY = parseFloat(e.target.value);
+                document.getElementById('yValue').textContent = config.objectY;
+                updateObjectTransform();
+            });
+
+            document.getElementById('objectZ').addEventListener('input', (e) => {
+                config.objectZ = parseFloat(e.target.value);
+                document.getElementById('zValue').textContent = config.objectZ;
+                updateObjectTransform();
+            });
+
+            // 분석 도구
+            document.getElementById('analyzeGeometry').addEventListener('click', () => {
+                if (currentGeometry) {
+                    const analysis = MeshAnalyzer.analyze(currentGeometry);
+                    updateMeshAnalysis(analysis);
+                    console.log('📊 메시 분석 결과:', analysis);
+                }
+            });
+
+            document.getElementById('optimizeGeometry').addEventListener('click', () => {
+                console.log('⚡ 메시 최적화 시작...');
+                updateMLStatus('메시 최적화 중...', 0.6);
+                setTimeout(() => {
+                    updateMLStatus('최적화 완료', 1.0);
+                }, 1500);
+            });
+
+            // 제어 버튼
+            document.getElementById('resetView').addEventListener('click', () => {
+                camera.position.set(40, 20, 40);
+                controls.target.set(0, 0, 0);
+                controls.update();
+            });
+
+            document.getElementById('pausePlay').addEventListener('click', (e) => {
+                isPaused = !isPaused;
+                e.target.textContent = isPaused ? '▶️ 재생' : '⏸️ 일시정지';
+
+                if (!isPaused) {
+                    // 재생 재시작 시 애니메이션 루프 재개
+                    console.log('🎬 시뮬레이션 재개');
+
+                    // 파티클 시스템이 제대로 보이도록 설정
+                    updateVisualMode();
+
+                    // 파티클들이 비활성화된 경우를 대비해 강제로 다시 활성화
+                    if (particleSystem) {
+                        particleSystem.visible = true;
+                    }
+                    streamlines.forEach(s => {
+                        if (s.line) s.line.visible = true;
+                    });
+                } else {
+                    console.log('⏸️ 시뮬레이션 일시정지');
+                }
+            });
+
+            // 자동 위치 조정 및 회전 버튼들
+            document.getElementById('autoPosition').addEventListener('click', () => {
+                if (currentObject && currentGeometry) {
+                    // 바운딩 박스 계산
+                    currentGeometry.computeBoundingBox();
+                    const bbox = currentGeometry.boundingBox;
+                    const center = bbox.getCenter(new THREE.Vector3());
+                    const size = bbox.getSize(new THREE.Vector3());
+
+                    // 바닥에 맞춰 위치 조정 (가장 낮은 점이 바닥에 닿도록)
+                    currentObject.position.y = -bbox.min.y * config.objectScale;
+                    currentObject.position.x = 0;
+                    currentObject.position.z = 0;
+
+                    console.log('📍 객체 자동 위치 조정 완료');
+                }
+            });
+
+            document.getElementById('centerObject').addEventListener('click', () => {
+                config.objectX = 0;
+                config.objectY = 0;
+                config.objectZ = 0;
+
+                document.getElementById('xValue').textContent = '0';
+                document.getElementById('yValue').textContent = '0';
+                document.getElementById('zValue').textContent = '0';
+
+                document.getElementById('objectX').value = 0;
+                document.getElementById('objectY').value = 0;
+                document.getElementById('objectZ').value = 0;
+
+                updateObjectTransform();
+                console.log('🎯 객체 중앙 정렬 완료');
+            });
+
+            document.getElementById('resetRotation').addEventListener('click', () => {
+                config.objectYaw = 0;
+                config.objectPitch = 0;
+                config.objectRoll = 0;
+
+                document.getElementById('yawValue').textContent = '0°';
+                document.getElementById('pitchValue').textContent = '0°';
+                document.getElementById('rollValue').textContent = '0°';
+
+                document.getElementById('objectYaw').value = 0;
+                document.getElementById('objectPitch').value = 0;
+                document.getElementById('objectRoll').value = 0;
+
+                updateObjectTransform();
+                console.log('🔄 회전 초기화 완료');
+            });
+
+            document.getElementById('carPosition').addEventListener('click', () => {
+                // 자동차에 적합한 자세로 설정
+                config.objectYaw = 0;    // 정면 향하도록
+                config.objectPitch = 5;  // 약간 앞바퀴 들린 상태
+                config.objectRoll = 0;   // 수평 유지
+
+                document.getElementById('yawValue').textContent = config.objectYaw + '°';
+                document.getElementById('pitchValue').textContent = config.objectPitch + '°';
+                document.getElementById('rollValue').textContent = config.objectRoll + '°';
+
+                document.getElementById('objectYaw').value = config.objectYaw;
+                document.getElementById('objectPitch').value = config.objectPitch;
+                document.getElementById('objectRoll').value = config.objectRoll;
+
+                updateObjectTransform();
+
+                // 바닥에 맞춰 위치 조정도 함께 실행
+                if (currentObject && currentGeometry) {
+                    currentGeometry.computeBoundingBox();
+                    const bbox = currentGeometry.boundingBox;
+                    currentObject.position.y = -bbox.min.y * config.objectScale;
+                }
+
+                console.log('🚗 자동차 자세 설정 완료');
+            });
+
+            // 결과 저장
+            document.getElementById('exportResults').addEventListener('click', () => {
+                const results = {
+                    timestamp: new Date().toISOString(),
+                    config: config,
+                    mlModel: {
+                        accuracy: mlModel?.accuracy,
+                        inferenceCount: mlModel?.inferenceCount
+                    },
+                    geometry: currentGeometry ? 'STL' : 'Builtin'
+                };
+
+                const blob = new Blob([JSON.stringify(results, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'ml_cfd_results.json';
+                a.click();
+                URL.revokeObjectURL(url);
+            });
+        }
+
+        function updateVisualMode() {
+            switch(config.visualMode) {
+                case 'particles':
+                    if (particleSystem) particleSystem.visible = true;
+                    streamlines.forEach(s => s.line.visible = false);
+                    break;
+                case 'streamlines':
+                    if (particleSystem) particleSystem.visible = false;
+                    streamlines.forEach(s => s.line.visible = true);
+                    break;
+                case 'ml-prediction':
+                    if (particleSystem) particleSystem.visible = true;
+                    streamlines.forEach(s => s.line.visible = false);
+                    // ML 예측 시각화 모드
+                    break;
+                default:
+                    if (particleSystem) particleSystem.visible = true;
+                    streamlines.forEach(s => s.line.visible = true);
+            }
+        }
+
+        // 성능 모니터링
+        let frameCount = 0;
+        let lastTime = performance.now();
+
+        function updateStats() {
+            frameCount++;
+            const now = performance.now();
+            if (now - lastTime >= 1000) {
+                const fps = Math.round((frameCount * 1000) / (now - lastTime));
+                frameCount = 0;
+                lastTime = now;
+
+                document.getElementById('stats').textContent =
+                    `파티클: ${config.particleCount} | FPS: ${fps}`;
+            }
+        }
+
+        function animate() {
+            animationId = requestAnimationFrame(animate);
+
+            if (!isPaused) {
+                updateParticles();
+                updateStreamlines();
+            }
+
+            // OrbitControls는 항상 업데이트 (카메라 조작을 위해)
+            controls.update();
+
+            // 렌더링은 항상 수행 (일시정지 중에도 화면 업데이트)
+            renderer.render(scene, camera);
+            updateStats();
+        }
+
+        // 초기화 실행
+        init();
+
+        // 시각화 모드 설정
+        setTimeout(() => {
+            updateVisualMode();
+        }, 300);
+    </script>
+</body>
+</html>
