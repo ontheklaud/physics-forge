@@ -12,10 +12,6 @@
             overflow: hidden;
             font-family: Arial, sans-serif;
         }
-        #container {
-            width: 100vw;
-            height: 100vh;
-        }
         #info {
             position: absolute;
             top: 10px;
@@ -39,226 +35,157 @@
         .control-group {
             margin: 5px 0;
         }
-        label {
-            display: inline-block;
-            width: 120px;
-        }
-        input[type="range"] {
-            width: 100px;
-        }
     </style>
 </head>
 <body>
     <div id="info">
         <h3>Ahmed Body 3D Flow Visualization</h3>
-        <p>마우스: 회전 | 휠: 줌 | 우클릭: 팬</p>
-        <p id="stats">파티클: 0 | FPS: 60</p>
+        <p>마우스로 회전/줌 가능</p>
+        <p id="stats">파티클: 3000 | FPS: 60</p>
     </div>
-    
+
     <div id="controls">
         <div class="control-group">
-            <label>풍속:</label>
+            <label>풍속: </label>
             <input type="range" id="windSpeed" min="5" max="50" value="20">
             <span id="windSpeedValue">20</span> m/s
-        </div>
-        <div class="control-group">
-            <label>파티클 수:</label>
-            <input type="range" id="particleCount" min="1000" max="10000" value="5000" step="500">
-            <span id="particleCountValue">5000</span>
-        </div>
-        <div class="control-group">
-            <label>파티클 수명:</label>
-            <input type="range" id="particleLife" min="50" max="300" value="150">
-            <span id="particleLifeValue">150</span> frames
         </div>
         <div class="control-group">
             <button id="resetView">시점 리셋</button>
         </div>
     </div>
 
-    <div id="container"></div>
+    <!-- Three.js CDN -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.158.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.158.0/examples/jsm/"
+            }
+        }
+    </script>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r158/three.min.js"></script>
-    <script src="https://threejs.org/examples/js/controls/OrbitControls.js"></script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-    <script>
         // 전역 변수
         let scene, camera, renderer, controls;
         let ahmedBody, windTunnel;
         let particles = [];
-        let particleGeometry, particleMaterial, particleSystem;
-        let vectorField = [];
+        let particleSystem;
         let animationId;
-        
+
         // 설정값
         const config = {
             windSpeed: 20,
-            particleCount: 5000,
-            particleLife: 150,
-            timeStep: 0.01,
-            particleSize: 0.02,
-            tunnelSize: { width: 60, height: 20, depth: 20 },
-            ahmedBodySize: { width: 10, height: 4, length: 8 }
-        };
-
-        // 성능 모니터링
-        const stats = {
-            frameCount: 0,
-            lastTime: performance.now(),
-            fps: 60
+            particleCount: 3000,
+            particleLife: 100,
+            timeStep: 0.02,
+            particleSize: 2,
+            tunnelSize: { width: 40, height: 15, depth: 15 },
+            ahmedBodySize: { width: 6, height: 3, length: 5 }
         };
 
         function init() {
+            console.log('초기화 시작...');
+
             // Scene 생성
             scene = new THREE.Scene();
             scene.background = new THREE.Color(0x001122);
-            
+
             // Camera 생성
-            camera = new THREE.PerspectiveCamera(
-                75, 
-                window.innerWidth / window.innerHeight, 
-                0.1, 
-                1000
-            );
-            camera.position.set(30, 15, 30);
-            
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(25, 10, 25);
+
             // Renderer 생성
             renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.shadowMap.enabled = true;
-            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-            document.getElementById('container').appendChild(renderer.domElement);
-            
+            document.body.appendChild(renderer.domElement);
+
             // Controls 생성
-            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.target.set(0, 0, 0);
             controls.enableDamping = true;
             controls.dampingFactor = 0.05;
-            controls.target.set(5, 0, 0);
-            
+
             // 조명 설정
             setupLighting();
-            
+
             // Ahmed Body 생성
             createAhmedBody();
-            
+
             // 풍동 경계 생성
             createWindTunnel();
-            
-            // 벡터 필드 초기화
-            initializeVectorField();
-            
+
             // 파티클 시스템 초기화
             initializeParticleSystem();
-            
-            // 이벤트 리스너 설정
+
+            // 이벤트 리스너
             setupEventListeners();
-            
+
+            console.log('초기화 완료, 애니메이션 시작');
+
             // 애니메이션 시작
             animate();
         }
 
         function setupLighting() {
             // 주변광
-            const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.8);
             scene.add(ambientLight);
-            
+
             // 방향광
             const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
-            directionalLight.position.set(-20, 30, 20);
-            directionalLight.castShadow = true;
-            directionalLight.shadow.mapSize.width = 2048;
-            directionalLight.shadow.mapSize.height = 2048;
+            directionalLight.position.set(-10, 20, 10);
             scene.add(directionalLight);
-            
-            // 포인트 라이트 (Ahmed Body 강조용)
-            const pointLight = new THREE.PointLight(0xff6666, 0.5, 50);
-            pointLight.position.set(5, 5, 0);
-            scene.add(pointLight);
         }
 
         function createAhmedBody() {
-            // Ahmed Body 기본 형상 (단순화된 버전)
+            // Ahmed Body 메인 바디
             const bodyGeometry = new THREE.BoxGeometry(
                 config.ahmedBodySize.length,
                 config.ahmedBodySize.height,
                 config.ahmedBodySize.width
             );
-            
-            const bodyMaterial = new THREE.MeshLambertMaterial({ 
+
+            const bodyMaterial = new THREE.MeshLambertMaterial({
                 color: 0x666666,
                 transparent: true,
-                opacity: 0.8
+                opacity: 0.9
             });
-            
+
             ahmedBody = new THREE.Mesh(bodyGeometry, bodyMaterial);
-            ahmedBody.position.set(5, 0, 0);
-            ahmedBody.castShadow = true;
-            ahmedBody.receiveShadow = true;
+            ahmedBody.position.set(0, 0, 0);
             scene.add(ahmedBody);
-            
-            // Ahmed Body 후면 경사면 (특징적인 형상)
-            const rampGeometry = new THREE.ConeGeometry(2, 3, 4);
-            const rampMaterial = new THREE.MeshLambertMaterial({ 
-                color: 0x888888,
-                transparent: true,
-                opacity: 0.8
-            });
-            
-            const ramp = new THREE.Mesh(rampGeometry, rampMaterial);
-            ramp.position.set(9, 1, 0);
-            ramp.rotation.z = -Math.PI / 4;
-            ramp.castShadow = true;
-            scene.add(ramp);
+
+            console.log('Ahmed Body 생성 완료');
         }
 
         function createWindTunnel() {
-            // 풍동 경계선 (와이어프레임)
+            // 풍동 경계선
             const tunnelGeometry = new THREE.BoxGeometry(
                 config.tunnelSize.width,
                 config.tunnelSize.height,
                 config.tunnelSize.depth
             );
-            
+
             const tunnelMaterial = new THREE.MeshBasicMaterial({
                 color: 0x333333,
                 wireframe: true,
                 transparent: true,
-                opacity: 0.3
+                opacity: 0.2
             });
-            
-            windTunnel = new THREE.Mesh(tunnelGeometry, tunnelMaterial);
-            windTunnel.position.set(10, 0, 0);
-            scene.add(windTunnel);
-            
-            // 바닥면 그리드
-            const gridHelper = new THREE.GridHelper(
-                config.tunnelSize.width, 
-                20, 
-                0x444444, 
-                0x222222
-            );
-            gridHelper.position.set(10, -config.tunnelSize.height/2, 0);
-            scene.add(gridHelper);
-        }
 
-        function initializeVectorField() {
-            // 3D 그리드에 벡터 필드 생성
-            const resolution = 20;
-            vectorField = [];
-            
-            for (let x = 0; x < resolution; x++) {
-                vectorField[x] = [];
-                for (let y = 0; y < resolution; y++) {
-                    vectorField[x][y] = [];
-                    for (let z = 0; z < resolution; z++) {
-                        const worldX = (x / resolution) * config.tunnelSize.width - config.tunnelSize.width/2 + 10;
-                        const worldY = (y / resolution) * config.tunnelSize.height - config.tunnelSize.height/2;
-                        const worldZ = (z / resolution) * config.tunnelSize.depth - config.tunnelSize.depth/2;
-                        
-                        vectorField[x][y][z] = calculateVectorAtPosition(worldX, worldY, worldZ);
-                    }
-                }
-            }
+            windTunnel = new THREE.Mesh(tunnelGeometry, tunnelMaterial);
+            scene.add(windTunnel);
+
+            // 바닥면 그리드
+            const gridHelper = new THREE.GridHelper(config.tunnelSize.width, 20, 0x444444, 0x222222);
+            gridHelper.position.y = -config.tunnelSize.height/2;
+            scene.add(gridHelper);
+
+            console.log('풍동 경계 생성 완료');
         }
 
         function calculateVectorAtPosition(x, y, z) {
@@ -266,268 +193,206 @@
             let vx = config.windSpeed;
             let vy = 0;
             let vz = 0;
-            
-            // Ahmed Body 영향 계산
-            const bodyCenter = { x: 5, y: 0, z: 0 };
-            const dx = x - bodyCenter.x;
-            const dy = y - bodyCenter.y;
-            const dz = z - bodyCenter.z;
+
+            // Ahmed Body와의 거리 계산
+            const dx = x;
+            const dy = y;
+            const dz = z;
             const distance = Math.sqrt(dx*dx + dy*dy + dz*dz);
-            
-            // Ahmed Body 내부인지 확인
-            if (Math.abs(dx) < config.ahmedBodySize.length/2 && 
-                Math.abs(dy) < config.ahmedBodySize.height/2 && 
+
+            // Ahmed Body 내부면 속도 0
+            if (Math.abs(dx) < config.ahmedBodySize.length/2 &&
+                Math.abs(dy) < config.ahmedBodySize.height/2 &&
                 Math.abs(dz) < config.ahmedBodySize.width/2) {
-                return { x: 0, y: 0, z: 0 }; // 고체 내부는 속도 0
+                return { x: 0, y: 0, z: 0 };
             }
-            
-            // Ahmed Body 주변 유동 효과
-            if (distance < 15) {
-                const influence = Math.exp(-distance / 5);
-                
+
+            // 물체 주변 효과
+            if (distance < 10) {
+                const influence = Math.exp(-distance / 3);
+
                 // 물체 앞쪽 - 정체점 효과
                 if (dx < 0) {
-                    vx *= (1 - influence * 0.8);
-                    vy += influence * Math.sign(dy) * config.windSpeed * 0.3;
-                    vz += influence * Math.sign(dz) * config.windSpeed * 0.3;
+                    vx *= (1 - influence * 0.7);
+                    vy += influence * Math.sign(dy) * config.windSpeed * 0.2;
+                    vz += influence * Math.sign(dz) * config.windSpeed * 0.2;
                 }
-                
+
                 // 물체 뒤쪽 - 후류 효과
                 if (dx > 0) {
-                    vx *= (0.3 + 0.7 * (1 - influence));
-                    // 와류 생성
-                    const swirl = Math.sin(distance * 0.5) * influence;
-                    vy += swirl * config.windSpeed * 0.4;
-                    vz += Math.cos(distance * 0.3 + y * 0.2) * influence * config.windSpeed * 0.3;
-                }
-                
-                // 물체 옆쪽 - 가속 효과
-                if (Math.abs(dy) > Math.abs(dx) || Math.abs(dz) > Math.abs(dx)) {
-                    vx *= (1 + influence * 0.5);
+                    vx *= (0.4 + 0.6 * (1 - influence));
+                    // 간단한 와류
+                    vy += Math.sin(dx * 0.5) * influence * config.windSpeed * 0.3;
+                    vz += Math.cos(dy * 0.3) * influence * config.windSpeed * 0.2;
                 }
             }
-            
-            // 벽면 효과 (경계층)
-            const wallEffect = Math.exp(-Math.abs(y + config.tunnelSize.height/2) / 2);
-            vx *= (0.7 + 0.3 * wallEffect);
-            
-            return { x: vx, y: vy, z: vz };
-        }
 
-        function getVectorAtPosition(x, y, z) {
-            // 벡터 필드에서 보간하여 값 구하기
-            const resolution = 20;
-            const normalizedX = (x + config.tunnelSize.width/2 - 10) / config.tunnelSize.width;
-            const normalizedY = (y + config.tunnelSize.height/2) / config.tunnelSize.height;
-            const normalizedZ = (z + config.tunnelSize.depth/2) / config.tunnelSize.depth;
-            
-            const gridX = Math.max(0, Math.min(resolution-1, normalizedX * resolution));
-            const gridY = Math.max(0, Math.min(resolution-1, normalizedY * resolution));
-            const gridZ = Math.max(0, Math.min(resolution-1, normalizedZ * resolution));
-            
-            const x0 = Math.floor(gridX);
-            const y0 = Math.floor(gridY);
-            const z0 = Math.floor(gridZ);
-            const x1 = Math.min(resolution-1, x0 + 1);
-            const y1 = Math.min(resolution-1, y0 + 1);
-            const z1 = Math.min(resolution-1, z0 + 1);
-            
-            if (vectorField[x0] && vectorField[x0][y0] && vectorField[x0][y0][z0]) {
-                return vectorField[x0][y0][z0];
-            }
-            
-            return { x: config.windSpeed, y: 0, z: 0 };
+            return { x: vx, y: vy, z: vz };
         }
 
         function initializeParticleSystem() {
             particles = [];
-            
-            // 파티클 지오메트리
-            particleGeometry = new THREE.BufferGeometry();
+
+            // 파티클 생성
             const positions = new Float32Array(config.particleCount * 3);
             const colors = new Float32Array(config.particleCount * 3);
-            const velocities = new Float32Array(config.particleCount * 3);
-            const ages = new Float32Array(config.particleCount);
-            
+
             for (let i = 0; i < config.particleCount; i++) {
                 const i3 = i * 3;
-                
-                // 초기 위치 (풍동 입구)
-                positions[i3] = -config.tunnelSize.width/2 + 10 + Math.random() * 5;
-                positions[i3 + 1] = (Math.random() - 0.5) * config.tunnelSize.height;
-                positions[i3 + 2] = (Math.random() - 0.5) * config.tunnelSize.depth;
-                
-                // 초기 속도
-                const vector = getVectorAtPosition(positions[i3], positions[i3 + 1], positions[i3 + 2]);
-                velocities[i3] = vector.x;
-                velocities[i3 + 1] = vector.y;
-                velocities[i3 + 2] = vector.z;
-                
-                // 초기 색상 (속도에 따라)
-                const speed = Math.sqrt(vector.x*vector.x + vector.y*vector.y + vector.z*vector.z);
-                const normalizedSpeed = Math.min(speed / (config.windSpeed * 2), 1);
-                colors[i3] = normalizedSpeed; // R
-                colors[i3 + 1] = 1 - normalizedSpeed * 0.5; // G
-                colors[i3 + 2] = 0.2; // B
-                
-                // 초기 나이
-                ages[i] = Math.random() * config.particleLife;
-                
+
+                // 풍동 입구에서 시작
+                const x = -config.tunnelSize.width/2 + Math.random() * 3;
+                const y = (Math.random() - 0.5) * config.tunnelSize.height * 0.8;
+                const z = (Math.random() - 0.5) * config.tunnelSize.depth * 0.8;
+
+                positions[i3] = x;
+                positions[i3 + 1] = y;
+                positions[i3 + 2] = z;
+
+                // 초기 색상
+                colors[i3] = 0.5;     // R
+                colors[i3 + 1] = 0.8; // G
+                colors[i3 + 2] = 1.0; // B
+
                 particles.push({
-                    position: new THREE.Vector3(positions[i3], positions[i3 + 1], positions[i3 + 2]),
-                    velocity: new THREE.Vector3(velocities[i3], velocities[i3 + 1], velocities[i3 + 2]),
-                    age: ages[i],
-                    maxAge: config.particleLife
+                    position: new THREE.Vector3(x, y, z),
+                    velocity: new THREE.Vector3(config.windSpeed, 0, 0),
+                    age: Math.random() * config.particleLife
                 });
             }
-            
+
+            // 파티클 지오메트리
+            const particleGeometry = new THREE.BufferGeometry();
             particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
             particleGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-            
+
             // 파티클 머티리얼
-            particleMaterial = new THREE.PointsMaterial({
+            const particleMaterial = new THREE.PointsMaterial({
                 size: config.particleSize,
                 vertexColors: true,
                 transparent: true,
                 opacity: 0.8,
                 blending: THREE.AdditiveBlending
             });
-            
+
             particleSystem = new THREE.Points(particleGeometry, particleMaterial);
             scene.add(particleSystem);
+
+            console.log(`파티클 시스템 생성 완료: ${config.particleCount}개`);
         }
 
         function updateParticles() {
-            const positions = particleGeometry.attributes.position.array;
-            const colors = particleGeometry.attributes.color.array;
-            
+            const positions = particleSystem.geometry.attributes.position.array;
+            const colors = particleSystem.geometry.attributes.color.array;
+
             for (let i = 0; i < particles.length; i++) {
                 const particle = particles[i];
                 const i3 = i * 3;
-                
+
                 // 나이 증가
                 particle.age++;
-                
+
                 // 수명이 다했거나 경계를 벗어나면 재생성
-                if (particle.age > particle.maxAge || 
-                    particle.position.x > config.tunnelSize.width/2 + 10 ||
+                if (particle.age > config.particleLife ||
+                    particle.position.x > config.tunnelSize.width/2 ||
                     Math.abs(particle.position.y) > config.tunnelSize.height/2 ||
                     Math.abs(particle.position.z) > config.tunnelSize.depth/2) {
-                    
+
                     // 풍동 입구에서 재생성
-                    particle.position.x = -config.tunnelSize.width/2 + 10 + Math.random() * 5;
-                    particle.position.y = (Math.random() - 0.5) * config.tunnelSize.height;
-                    particle.position.z = (Math.random() - 0.5) * config.tunnelSize.depth;
+                    particle.position.x = -config.tunnelSize.width/2 + Math.random() * 3;
+                    particle.position.y = (Math.random() - 0.5) * config.tunnelSize.height * 0.8;
+                    particle.position.z = (Math.random() - 0.5) * config.tunnelSize.depth * 0.8;
                     particle.age = 0;
                 }
-                
+
                 // 현재 위치에서 벡터 필드 값 가져오기
-                const vector = getVectorAtPosition(
-                    particle.position.x, 
-                    particle.position.y, 
+                const vector = calculateVectorAtPosition(
+                    particle.position.x,
+                    particle.position.y,
                     particle.position.z
                 );
-                
-                // 속도 업데이트 (관성 + 유동장)
-                particle.velocity.x = particle.velocity.x * 0.9 + vector.x * 0.1;
-                particle.velocity.y = particle.velocity.y * 0.9 + vector.y * 0.1;
-                particle.velocity.z = particle.velocity.z * 0.9 + vector.z * 0.1;
-                
+
+                // 속도 업데이트
+                particle.velocity.x = particle.velocity.x * 0.95 + vector.x * 0.05;
+                particle.velocity.y = particle.velocity.y * 0.95 + vector.y * 0.05;
+                particle.velocity.z = particle.velocity.z * 0.95 + vector.z * 0.05;
+
                 // 위치 업데이트
                 particle.position.x += particle.velocity.x * config.timeStep;
                 particle.position.y += particle.velocity.y * config.timeStep;
                 particle.position.z += particle.velocity.z * config.timeStep;
-                
+
                 // 버퍼 업데이트
                 positions[i3] = particle.position.x;
                 positions[i3 + 1] = particle.position.y;
                 positions[i3 + 2] = particle.position.z;
-                
-                // 색상 업데이트 (속도와 나이에 따라)
-                const speed = Math.sqrt(
-                    particle.velocity.x * particle.velocity.x +
-                    particle.velocity.y * particle.velocity.y +
-                    particle.velocity.z * particle.velocity.z
-                );
-                const normalizedSpeed = Math.min(speed / (config.windSpeed * 2), 1);
-                const ageFactor = 1 - (particle.age / particle.maxAge);
-                
-                colors[i3] = normalizedSpeed * ageFactor; // R
+
+                // 색상 업데이트 (속도에 따라)
+                const speed = particle.velocity.length();
+                const normalizedSpeed = Math.min(speed / (config.windSpeed * 1.5), 1);
+                const ageFactor = 1 - (particle.age / config.particleLife);
+
+                colors[i3] = normalizedSpeed * ageFactor;           // R
                 colors[i3 + 1] = (1 - normalizedSpeed * 0.5) * ageFactor; // G
-                colors[i3 + 2] = 0.2 * ageFactor; // B
+                colors[i3 + 2] = 0.3 * ageFactor;                  // B
             }
-            
-            particleGeometry.attributes.position.needsUpdate = true;
-            particleGeometry.attributes.color.needsUpdate = true;
+
+            particleSystem.geometry.attributes.position.needsUpdate = true;
+            particleSystem.geometry.attributes.color.needsUpdate = true;
         }
 
         function setupEventListeners() {
             // 창 크기 변경
-            window.addEventListener('resize', onWindowResize, false);
-            
-            // 컨트롤 이벤트
-            const windSpeedSlider = document.getElementById('windSpeed');
-            const particleCountSlider = document.getElementById('particleCount');
-            const particleLifeSlider = document.getElementById('particleLife');
-            const resetButton = document.getElementById('resetView');
-            
-            windSpeedSlider.addEventListener('input', (e) => {
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // 풍속 조절
+            document.getElementById('windSpeed').addEventListener('input', (e) => {
                 config.windSpeed = parseFloat(e.target.value);
                 document.getElementById('windSpeedValue').textContent = config.windSpeed;
-                initializeVectorField(); // 벡터 필드 재계산
             });
-            
-            particleCountSlider.addEventListener('input', (e) => {
-                config.particleCount = parseInt(e.target.value);
-                document.getElementById('particleCountValue').textContent = config.particleCount;
-                scene.remove(particleSystem);
-                initializeParticleSystem(); // 파티클 시스템 재초기화
-            });
-            
-            particleLifeSlider.addEventListener('input', (e) => {
-                config.particleLife = parseInt(e.target.value);
-                document.getElementById('particleLifeValue').textContent = config.particleLife;
-            });
-            
-            resetButton.addEventListener('click', () => {
-                camera.position.set(30, 15, 30);
-                controls.target.set(5, 0, 0);
+
+            // 시점 리셋
+            document.getElementById('resetView').addEventListener('click', () => {
+                camera.position.set(25, 10, 25);
+                controls.target.set(0, 0, 0);
                 controls.update();
             });
         }
 
-        function onWindowResize() {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        }
+        // 성능 모니터링
+        let frameCount = 0;
+        let lastTime = performance.now();
 
         function updateStats() {
-            stats.frameCount++;
+            frameCount++;
             const now = performance.now();
-            if (now - stats.lastTime >= 1000) {
-                stats.fps = Math.round((stats.frameCount * 1000) / (now - stats.lastTime));
-                stats.frameCount = 0;
-                stats.lastTime = now;
-                
-                document.getElementById('stats').textContent = 
-                    `파티클: ${config.particleCount} | FPS: ${stats.fps}`;
+            if (now - lastTime >= 1000) {
+                const fps = Math.round((frameCount * 1000) / (now - lastTime));
+                frameCount = 0;
+                lastTime = now;
+
+                document.getElementById('stats').textContent =
+                    `파티클: ${config.particleCount} | FPS: ${fps}`;
             }
         }
 
         function animate() {
             animationId = requestAnimationFrame(animate);
-            
+
             // 파티클 업데이트
             updateParticles();
-            
+
             // 컨트롤 업데이트
             controls.update();
-            
+
             // 렌더링
             renderer.render(scene, camera);
-            
-            // 성능 통계 업데이트
+
+            // 성능 통계
             updateStats();
         }
 
