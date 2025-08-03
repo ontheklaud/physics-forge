@@ -3,59 +3,198 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ahmed Body 3D Flow Visualization</title>
+    <title>Advanced Flow Simulator</title>
     <style>
         body {
             margin: 0;
             padding: 0;
             background: #000;
             overflow: hidden;
-            font-family: Arial, sans-serif;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
+
         #info {
             position: absolute;
-            top: 10px;
-            left: 10px;
+            top: 15px;
+            left: 15px;
             color: white;
             z-index: 100;
-            background: rgba(0,0,0,0.7);
-            padding: 10px;
-            border-radius: 5px;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid #333;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
         }
+
         #controls {
             position: absolute;
-            top: 10px;
-            right: 10px;
+            top: 15px;
+            right: 15px;
             color: white;
             z-index: 100;
-            background: rgba(0,0,0,0.7);
-            padding: 10px;
-            border-radius: 5px;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid #333;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            min-width: 200px;
         }
+
         .control-group {
-            margin: 5px 0;
+            margin: 10px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        label {
+            font-size: 12px;
+            min-width: 80px;
+        }
+
+        input[type="range"] {
+            width: 80px;
+            margin: 0 5px;
+        }
+
+        .value-display {
+            min-width: 35px;
+            font-size: 11px;
+            text-align: right;
+        }
+
+        select, button {
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            border-radius: 5px;
+            padding: 5px;
+            margin: 2px;
+        }
+
+        button:hover {
+            background: #555;
+            cursor: pointer;
+        }
+
+        .section-title {
+            font-weight: bold;
+            color: #88ccff;
+            margin: 15px 0 8px 0;
+            border-bottom: 1px solid #333;
+            padding-bottom: 3px;
+        }
+
+        #objectControls {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            color: white;
+            z-index: 100;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid #333;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
         }
     </style>
 </head>
 <body>
     <div id="info">
-        <h3>Ahmed Body 3D Flow Visualization</h3>
-        <p>마우스로 회전/줌 가능</p>
-        <p id="stats">파티클: 3000 | FPS: 60</p>
+        <h3 style="margin: 0 0 10px 0; color: #88ccff;">🌪️ Advanced Flow Simulator</h3>
+        <p style="margin: 5px 0; font-size: 12px;">마우스: 회전 | 휠: 줌 | 우클릭: 팬</p>
+        <p id="stats" style="margin: 5px 0; font-size: 11px;">파티클: 4000 | FPS: 60</p>
+        <p style="margin: 5px 0; font-size: 11px; color: #aaa;">Streamline 모드로 실시간 유동 시각화</p>
     </div>
 
     <div id="controls">
+        <div class="section-title">🎛️ 시뮬레이션 설정</div>
+
         <div class="control-group">
-            <label>풍속: </label>
-            <input type="range" id="windSpeed" min="5" max="50" value="20">
-            <span id="windSpeedValue">20</span> m/s
+            <label>풍속:</label>
+            <input type="range" id="windSpeed" min="5" max="80" value="25">
+            <span class="value-display" id="windSpeedValue">25</span>
         </div>
+
         <div class="control-group">
-            <button id="resetView">시점 리셋</button>
+            <label>파티클 수:</label>
+            <input type="range" id="particleCount" min="1000" max="8000" value="4000" step="500">
+            <span class="value-display" id="particleCountValue">4000</span>
+        </div>
+
+        <div class="control-group">
+            <label>파티클 크기:</label>
+            <input type="range" id="particleSize" min="0.2" max="5" value="1.5" step="0.1">
+            <span class="value-display" id="particleSizeValue">1.5</span>
+        </div>
+
+        <div class="control-group">
+            <label>수명:</label>
+            <input type="range" id="particleLife" min="30" max="200" value="80">
+            <span class="value-display" id="particleLifeValue">80</span>
+        </div>
+
+        <div class="section-title">🎨 시각화 모드</div>
+
+        <div class="control-group">
+            <label>모드:</label>
+            <select id="visualMode">
+                <option value="particles">파티클</option>
+                <option value="streamlines" selected>스트림라인</option>
+                <option value="both">혼합</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>꼬리 길이:</label>
+            <input type="range" id="trailLength" min="5" max="50" value="20">
+            <span class="value-display" id="trailLengthValue">20</span>
+        </div>
+
+        <div class="section-title">🌈 색상 설정</div>
+
+        <div class="control-group">
+            <label>색상 모드:</label>
+            <select id="colorMode">
+                <option value="velocity">속도</option>
+                <option value="pressure">압력</option>
+                <option value="rainbow">무지개</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <button id="resetView">🔄 시점 리셋</button>
+            <button id="pausePlay">⏸️ 일시정지</button>
         </div>
     </div>
 
-    <!-- Three.js CDN -->
+    <div id="objectControls">
+        <div class="section-title">🔧 객체 선택</div>
+
+        <div class="control-group">
+            <label>형태:</label>
+            <select id="objectType">
+                <option value="ahmed">Ahmed Body</option>
+                <option value="cylinder">실린더</option>
+                <option value="sphere">구체</option>
+                <option value="airfoil">에어포일</option>
+                <option value="car">자동차</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>크기:</label>
+            <input type="range" id="objectScale" min="0.5" max="3" value="1" step="0.1">
+            <span class="value-display" id="objectScaleValue">1.0</span>
+        </div>
+
+        <div class="control-group">
+            <label>회전:</label>
+            <input type="range" id="objectRotation" min="0" max="360" value="0">
+            <span class="value-display" id="objectRotationValue">0°</span>
+        </div>
+    </div>
+
     <script type="importmap">
         {
             "imports": {
@@ -71,36 +210,53 @@
 
         // 전역 변수
         let scene, camera, renderer, controls;
-        let ahmedBody, windTunnel;
-        let particles = [];
-        let particleSystem;
+        let currentObject, windTunnel;
+        let particles = [], streamlines = [];
+        let particleSystem, streamlineSystem;
         let animationId;
+        let isPaused = false;
 
         // 설정값
         const config = {
-            windSpeed: 20,
-            particleCount: 3000,
-            particleLife: 100,
-            timeStep: 0.02,
-            particleSize: 2,
-            tunnelSize: { width: 40, height: 15, depth: 15 },
-            ahmedBodySize: { width: 6, height: 3, length: 5 }
+            windSpeed: 25,
+            particleCount: 4000,
+            particleLife: 80,
+            particleSize: 1.5,
+            trailLength: 20,
+            timeStep: 0.015,
+            tunnelSize: { width: 50, height: 20, depth: 20 },
+            objectScale: 1.0,
+            objectRotation: 0,
+            visualMode: 'streamlines',
+            colorMode: 'velocity'
+        };
+
+        // 객체 정의
+        const objectTypes = {
+            ahmed: { width: 6, height: 3, length: 5 },
+            cylinder: { radius: 2, height: 8 },
+            sphere: { radius: 3 },
+            airfoil: { width: 8, height: 0.5, length: 2 },
+            car: { width: 4, height: 2, length: 8 }
         };
 
         function init() {
-            console.log('초기화 시작...');
+            console.log('🚀 Advanced Flow Simulator 초기화 시작...');
 
             // Scene 생성
             scene = new THREE.Scene();
             scene.background = new THREE.Color(0x001122);
+            scene.fog = new THREE.Fog(0x001122, 30, 100);
 
             // Camera 생성
             camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-            camera.position.set(25, 10, 25);
+            camera.position.set(30, 12, 30);
 
             // Renderer 생성
             renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
             document.body.appendChild(renderer.domElement);
 
             // Controls 생성
@@ -108,62 +264,55 @@
             controls.target.set(0, 0, 0);
             controls.enableDamping = true;
             controls.dampingFactor = 0.05;
+            controls.maxDistance = 100;
+            controls.minDistance = 5;
 
             // 조명 설정
             setupLighting();
 
-            // Ahmed Body 생성
-            createAhmedBody();
-
-            // 풍동 경계 생성
+            // 풍동 생성
             createWindTunnel();
+
+            // 초기 객체 생성
+            createObject('ahmed');
 
             // 파티클 시스템 초기화
             initializeParticleSystem();
+            initializeStreamlineSystem();
 
             // 이벤트 리스너
             setupEventListeners();
 
-            console.log('초기화 완료, 애니메이션 시작');
-
-            // 애니메이션 시작
+            console.log('✅ 초기화 완료, 애니메이션 시작');
             animate();
         }
 
         function setupLighting() {
             // 주변광
-            const ambientLight = new THREE.AmbientLight(0x404040, 0.8);
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
             scene.add(ambientLight);
 
-            // 방향광
-            const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
-            directionalLight.position.set(-10, 20, 10);
-            scene.add(directionalLight);
-        }
+            // 주 방향광
+            const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            mainLight.position.set(-15, 25, 15);
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.width = 2048;
+            mainLight.shadow.mapSize.height = 2048;
+            scene.add(mainLight);
 
-        function createAhmedBody() {
-            // Ahmed Body 메인 바디
-            const bodyGeometry = new THREE.BoxGeometry(
-                config.ahmedBodySize.length,
-                config.ahmedBodySize.height,
-                config.ahmedBodySize.width
-            );
+            // 보조 방향광
+            const fillLight = new THREE.DirectionalLight(0x6688aa, 0.5);
+            fillLight.position.set(15, 10, -15);
+            scene.add(fillLight);
 
-            const bodyMaterial = new THREE.MeshLambertMaterial({
-                color: 0x666666,
-                transparent: true,
-                opacity: 0.9
-            });
-
-            ahmedBody = new THREE.Mesh(bodyGeometry, bodyMaterial);
-            ahmedBody.position.set(0, 0, 0);
-            scene.add(ahmedBody);
-
-            console.log('Ahmed Body 생성 완료');
+            // 포인트 라이트 (객체 강조)
+            const pointLight = new THREE.PointLight(0xff6666, 0.8, 30);
+            pointLight.position.set(0, 8, 0);
+            scene.add(pointLight);
         }
 
         function createWindTunnel() {
-            // 풍동 경계선
+            // 풍동 경계
             const tunnelGeometry = new THREE.BoxGeometry(
                 config.tunnelSize.width,
                 config.tunnelSize.height,
@@ -174,58 +323,247 @@
                 color: 0x333333,
                 wireframe: true,
                 transparent: true,
-                opacity: 0.2
+                opacity: 0.15
             });
 
             windTunnel = new THREE.Mesh(tunnelGeometry, tunnelMaterial);
             scene.add(windTunnel);
 
-            // 바닥면 그리드
-            const gridHelper = new THREE.GridHelper(config.tunnelSize.width, 20, 0x444444, 0x222222);
+            // 바닥 그리드
+            const gridHelper = new THREE.GridHelper(
+                config.tunnelSize.width,
+                25,
+                0x444444,
+                0x222222
+            );
             gridHelper.position.y = -config.tunnelSize.height/2;
             scene.add(gridHelper);
 
-            console.log('풍동 경계 생성 완료');
+            // 입구/출구 표시
+            const inletGeometry = new THREE.PlaneGeometry(config.tunnelSize.height, config.tunnelSize.depth);
+            const inletMaterial = new THREE.MeshBasicMaterial({
+                color: 0x00ff00,
+                transparent: true,
+                opacity: 0.2
+            });
+            const inlet = new THREE.Mesh(inletGeometry, inletMaterial);
+            inlet.position.set(-config.tunnelSize.width/2, 0, 0);
+            inlet.rotation.y = Math.PI/2;
+            scene.add(inlet);
+
+            const outletMaterial = new THREE.MeshBasicMaterial({
+                color: 0xff0000,
+                transparent: true,
+                opacity: 0.2
+            });
+            const outlet = new THREE.Mesh(inletGeometry, outletMaterial);
+            outlet.position.set(config.tunnelSize.width/2, 0, 0);
+            outlet.rotation.y = -Math.PI/2;
+            scene.add(outlet);
+        }
+
+        function createObject(type) {
+            // 기존 객체 제거
+            if (currentObject) {
+                scene.remove(currentObject);
+            }
+
+            let geometry, material;
+            const objectData = objectTypes[type];
+
+            switch(type) {
+                case 'ahmed':
+                    geometry = new THREE.BoxGeometry(objectData.length, objectData.height, objectData.width);
+                    material = new THREE.MeshLambertMaterial({
+                        color: 0x666666,
+                        transparent: true,
+                        opacity: 0.9
+                    });
+                    currentObject = new THREE.Mesh(geometry, material);
+
+                    // Ahmed Body 특징적인 후면 경사
+                    const rampGeometry = new THREE.ConeGeometry(1.5, 2, 4);
+                    const rampMaterial = new THREE.MeshLambertMaterial({
+                        color: 0x888888,
+                        transparent: true,
+                        opacity: 0.9
+                    });
+                    const ramp = new THREE.Mesh(rampGeometry, rampMaterial);
+                    ramp.position.set(objectData.length/2 + 1, objectData.height/2, 0);
+                    ramp.rotation.z = -Math.PI/4;
+                    currentObject.add(ramp);
+                    break;
+
+                case 'cylinder':
+                    geometry = new THREE.CylinderGeometry(objectData.radius, objectData.radius, objectData.height);
+                    material = new THREE.MeshLambertMaterial({
+                        color: 0x4466aa,
+                        transparent: true,
+                        opacity: 0.9
+                    });
+                    currentObject = new THREE.Mesh(geometry, material);
+                    currentObject.rotation.z = Math.PI/2;
+                    break;
+
+                case 'sphere':
+                    geometry = new THREE.SphereGeometry(objectData.radius, 32, 16);
+                    material = new THREE.MeshLambertMaterial({
+                        color: 0xaa4466,
+                        transparent: true,
+                        opacity: 0.9
+                    });
+                    currentObject = new THREE.Mesh(geometry, material);
+                    break;
+
+                case 'airfoil':
+                    // 에어포일 근사 형상
+                    const airfoilShape = new THREE.Shape();
+                    airfoilShape.moveTo(-objectData.width/2, 0);
+                    airfoilShape.quadraticCurveTo(0, objectData.height, objectData.width/2, 0);
+                    airfoilShape.quadraticCurveTo(0, -objectData.height/3, -objectData.width/2, 0);
+
+                    const extrudeSettings = { depth: objectData.length, bevelEnabled: false };
+                    geometry = new THREE.ExtrudeGeometry(airfoilShape, extrudeSettings);
+                    material = new THREE.MeshLambertMaterial({
+                        color: 0x66aa44,
+                        transparent: true,
+                        opacity: 0.9
+                    });
+                    currentObject = new THREE.Mesh(geometry, material);
+                    currentObject.position.z = -objectData.length/2;
+                    break;
+
+                case 'car':
+                    // 간단한 자동차 형상
+                    geometry = new THREE.BoxGeometry(objectData.length, objectData.height, objectData.width);
+                    material = new THREE.MeshLambertMaterial({
+                        color: 0xaa6644,
+                        transparent: true,
+                        opacity: 0.9
+                    });
+                    currentObject = new THREE.Mesh(geometry, material);
+
+                    // 자동차 윗부분 (캐빈)
+                    const cabinGeometry = new THREE.BoxGeometry(objectData.length*0.6, objectData.height*0.8, objectData.width*0.9);
+                    const cabinMaterial = new THREE.MeshLambertMaterial({
+                        color: 0x888844,
+                        transparent: true,
+                        opacity: 0.9
+                    });
+                    const cabin = new THREE.Mesh(cabinGeometry, cabinMaterial);
+                    cabin.position.set(-objectData.length*0.1, objectData.height*0.6, 0);
+                    currentObject.add(cabin);
+                    break;
+            }
+
+            currentObject.position.set(0, 0, 0);
+            currentObject.castShadow = true;
+            currentObject.receiveShadow = true;
+            updateObjectTransform();
+            scene.add(currentObject);
+
+            console.log(`🎯 ${type} 객체 생성 완료`);
+        }
+
+        function updateObjectTransform() {
+            if (currentObject) {
+                currentObject.scale.setScalar(config.objectScale);
+                currentObject.rotation.y = (config.objectRotation * Math.PI) / 180;
+            }
         }
 
         function calculateVectorAtPosition(x, y, z) {
-            // 기본 풍속 (x 방향)
             let vx = config.windSpeed;
             let vy = 0;
             let vz = 0;
 
-            // Ahmed Body와의 거리 계산
+            if (!currentObject) return { x: vx, y: vy, z: vz };
+
+            // 객체 중심으로부터의 거리
             const dx = x;
             const dy = y;
             const dz = z;
             const distance = Math.sqrt(dx*dx + dy*dy + dz*dz);
 
-            // Ahmed Body 내부면 속도 0
-            if (Math.abs(dx) < config.ahmedBodySize.length/2 &&
-                Math.abs(dy) < config.ahmedBodySize.height/2 &&
-                Math.abs(dz) < config.ahmedBodySize.width/2) {
+            // 현재 객체 타입에 따른 충돌 검사
+            const objectType = document.getElementById('objectType').value;
+            const objectData = objectTypes[objectType];
+            const scale = config.objectScale;
+
+            let insideObject = false;
+
+            switch(objectType) {
+                case 'ahmed':
+                case 'car':
+                    insideObject = Math.abs(dx) < (objectData.length * scale)/2 &&
+                                  Math.abs(dy) < (objectData.height * scale)/2 &&
+                                  Math.abs(dz) < (objectData.width * scale)/2;
+                    break;
+                case 'cylinder':
+                    const radialDist = Math.sqrt(dy*dy + dz*dz);
+                    insideObject = radialDist < (objectData.radius * scale) &&
+                                  Math.abs(dx) < (objectData.height * scale)/2;
+                    break;
+                case 'sphere':
+                    insideObject = distance < (objectData.radius * scale);
+                    break;
+                case 'airfoil':
+                    insideObject = Math.abs(dx) < (objectData.width * scale)/2 &&
+                                  Math.abs(dy) < (objectData.height * scale) &&
+                                  Math.abs(dz) < (objectData.length * scale)/2;
+                    break;
+            }
+
+            if (insideObject) {
                 return { x: 0, y: 0, z: 0 };
             }
 
-            // 물체 주변 효과
-            if (distance < 10) {
-                const influence = Math.exp(-distance / 3);
+            // 유동 효과 계산
+            if (distance < 15 * scale) {
+                const influence = Math.exp(-distance / (4 * scale));
 
                 // 물체 앞쪽 - 정체점 효과
                 if (dx < 0) {
-                    vx *= (1 - influence * 0.7);
-                    vy += influence * Math.sign(dy) * config.windSpeed * 0.2;
-                    vz += influence * Math.sign(dz) * config.windSpeed * 0.2;
+                    vx *= (1 - influence * 0.8);
+                    vy += influence * Math.sign(dy) * config.windSpeed * 0.25;
+                    vz += influence * Math.sign(dz) * config.windSpeed * 0.25;
                 }
 
                 // 물체 뒤쪽 - 후류 효과
                 if (dx > 0) {
-                    vx *= (0.4 + 0.6 * (1 - influence));
-                    // 간단한 와류
-                    vy += Math.sin(dx * 0.5) * influence * config.windSpeed * 0.3;
-                    vz += Math.cos(dy * 0.3) * influence * config.windSpeed * 0.2;
+                    vx *= (0.2 + 0.8 * (1 - influence));
+
+                    // 객체별 특별한 후류 패턴
+                    switch(objectType) {
+                        case 'cylinder':
+                            const vortexStrength = Math.sin(performance.now() * 0.01) * influence;
+                            vy += vortexStrength * config.windSpeed * 0.4;
+                            vz += Math.cos(performance.now() * 0.008 + dy) * influence * config.windSpeed * 0.3;
+                            break;
+                        case 'sphere':
+                            vy += Math.sin(dx * 0.3 + performance.now() * 0.005) * influence * config.windSpeed * 0.3;
+                            vz += Math.cos(dy * 0.2 + performance.now() * 0.004) * influence * config.windSpeed * 0.25;
+                            break;
+                        case 'airfoil':
+                            // 에어포일의 양력 효과
+                            vy += influence * config.windSpeed * 0.6 * Math.sign(dy);
+                            vz += Math.sin(dx * 0.2) * influence * config.windSpeed * 0.2;
+                            break;
+                        default:
+                            vy += Math.sin(dx * 0.4) * influence * config.windSpeed * 0.35;
+                            vz += Math.cos(dy * 0.3 + performance.now() * 0.003) * influence * config.windSpeed * 0.25;
+                    }
+                }
+
+                // 물체 옆쪽 - 가속 효과
+                if (Math.abs(dy) > Math.abs(dx) * 0.5 || Math.abs(dz) > Math.abs(dx) * 0.5) {
+                    vx *= (1 + influence * 0.4);
                 }
             }
+
+            // 벽면 효과
+            const wallEffect = Math.exp(-Math.abs(y + config.tunnelSize.height/2) / 3);
+            vx *= (0.6 + 0.4 * wallEffect);
 
             return { x: vx, y: vy, z: vz };
         }
@@ -233,15 +571,13 @@
         function initializeParticleSystem() {
             particles = [];
 
-            // 파티클 생성
             const positions = new Float32Array(config.particleCount * 3);
             const colors = new Float32Array(config.particleCount * 3);
 
             for (let i = 0; i < config.particleCount; i++) {
                 const i3 = i * 3;
 
-                // 풍동 입구에서 시작
-                const x = -config.tunnelSize.width/2 + Math.random() * 3;
+                const x = -config.tunnelSize.width/2 + Math.random() * 4;
                 const y = (Math.random() - 0.5) * config.tunnelSize.height * 0.8;
                 const z = (Math.random() - 0.5) * config.tunnelSize.depth * 0.8;
 
@@ -249,10 +585,9 @@
                 positions[i3 + 1] = y;
                 positions[i3 + 2] = z;
 
-                // 초기 색상
-                colors[i3] = 0.5;     // R
-                colors[i3 + 1] = 0.8; // G
-                colors[i3 + 2] = 1.0; // B
+                colors[i3] = 0.5;
+                colors[i3 + 1] = 0.8;
+                colors[i3 + 2] = 1.0;
 
                 particles.push({
                     position: new THREE.Vector3(x, y, z),
@@ -261,12 +596,10 @@
                 });
             }
 
-            // 파티클 지오메트리
             const particleGeometry = new THREE.BufferGeometry();
             particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
             particleGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-            // 파티클 머티리얼
             const particleMaterial = new THREE.PointsMaterial({
                 size: config.particleSize,
                 vertexColors: true,
@@ -277,11 +610,86 @@
 
             particleSystem = new THREE.Points(particleGeometry, particleMaterial);
             scene.add(particleSystem);
+        }
 
-            console.log(`파티클 시스템 생성 완료: ${config.particleCount}개`);
+        function initializeStreamlineSystem() {
+            streamlines = [];
+
+            // 스트림라인용 선 생성
+            for (let i = 0; i < config.particleCount; i++) {
+                const points = [];
+                const colors = [];
+
+                // 각 스트림라인은 여러 점들로 구성
+                for (let j = 0; j < config.trailLength; j++) {
+                    points.push(new THREE.Vector3());
+                    colors.push(new THREE.Color());
+                }
+
+                const geometry = new THREE.BufferGeometry().setFromPoints(points);
+                const colorsArray = new Float32Array(config.trailLength * 3);
+                geometry.setAttribute('color', new THREE.BufferAttribute(colorsArray, 3));
+
+                const material = new THREE.LineBasicMaterial({
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.6,
+                    blending: THREE.AdditiveBlending
+                });
+
+                const line = new THREE.Line(geometry, material);
+
+                streamlines.push({
+                    line: line,
+                    points: points,
+                    colors: colors,
+                    currentIndex: 0,
+                    position: new THREE.Vector3(
+                        -config.tunnelSize.width/2 + Math.random() * 4,
+                        (Math.random() - 0.5) * config.tunnelSize.height * 0.8,
+                        (Math.random() - 0.5) * config.tunnelSize.depth * 0.8
+                    ),
+                    velocity: new THREE.Vector3(config.windSpeed, 0, 0),
+                    age: Math.random() * config.particleLife
+                });
+
+                scene.add(line);
+            }
+        }
+
+        function getColorByMode(speed, position) {
+            const normalizedSpeed = Math.min(speed / (config.windSpeed * 1.5), 1);
+
+            switch(config.colorMode) {
+                case 'velocity':
+                    return {
+                        r: normalizedSpeed,
+                        g: 1 - normalizedSpeed * 0.5,
+                        b: 0.3
+                    };
+                case 'pressure':
+                    const pressure = 1 - normalizedSpeed;
+                    return {
+                        r: pressure * 0.3,
+                        g: 0.5,
+                        b: pressure
+                    };
+                case 'rainbow':
+                    const hue = (normalizedSpeed * 240) / 360;
+                    const color = new THREE.Color().setHSL(hue, 1, 0.5);
+                    return {
+                        r: color.r,
+                        g: color.g,
+                        b: color.b
+                    };
+                default:
+                    return { r: 0.5, g: 0.8, b: 1.0 };
+            }
         }
 
         function updateParticles() {
+            if (config.visualMode === 'streamlines') return;
+
             const positions = particleSystem.geometry.attributes.position.array;
             const colors = particleSystem.geometry.attributes.color.array;
 
@@ -289,56 +697,116 @@
                 const particle = particles[i];
                 const i3 = i * 3;
 
-                // 나이 증가
                 particle.age++;
 
-                // 수명이 다했거나 경계를 벗어나면 재생성
                 if (particle.age > config.particleLife ||
                     particle.position.x > config.tunnelSize.width/2 ||
                     Math.abs(particle.position.y) > config.tunnelSize.height/2 ||
                     Math.abs(particle.position.z) > config.tunnelSize.depth/2) {
 
-                    // 풍동 입구에서 재생성
-                    particle.position.x = -config.tunnelSize.width/2 + Math.random() * 3;
+                    particle.position.x = -config.tunnelSize.width/2 + Math.random() * 4;
                     particle.position.y = (Math.random() - 0.5) * config.tunnelSize.height * 0.8;
                     particle.position.z = (Math.random() - 0.5) * config.tunnelSize.depth * 0.8;
                     particle.age = 0;
                 }
 
-                // 현재 위치에서 벡터 필드 값 가져오기
                 const vector = calculateVectorAtPosition(
                     particle.position.x,
                     particle.position.y,
                     particle.position.z
                 );
 
-                // 속도 업데이트
                 particle.velocity.x = particle.velocity.x * 0.95 + vector.x * 0.05;
                 particle.velocity.y = particle.velocity.y * 0.95 + vector.y * 0.05;
                 particle.velocity.z = particle.velocity.z * 0.95 + vector.z * 0.05;
 
-                // 위치 업데이트
                 particle.position.x += particle.velocity.x * config.timeStep;
                 particle.position.y += particle.velocity.y * config.timeStep;
                 particle.position.z += particle.velocity.z * config.timeStep;
 
-                // 버퍼 업데이트
                 positions[i3] = particle.position.x;
                 positions[i3 + 1] = particle.position.y;
                 positions[i3 + 2] = particle.position.z;
 
-                // 색상 업데이트 (속도에 따라)
                 const speed = particle.velocity.length();
-                const normalizedSpeed = Math.min(speed / (config.windSpeed * 1.5), 1);
+                const color = getColorByMode(speed, particle.position);
                 const ageFactor = 1 - (particle.age / config.particleLife);
 
-                colors[i3] = normalizedSpeed * ageFactor;           // R
-                colors[i3 + 1] = (1 - normalizedSpeed * 0.5) * ageFactor; // G
-                colors[i3 + 2] = 0.3 * ageFactor;                  // B
+                colors[i3] = color.r * ageFactor;
+                colors[i3 + 1] = color.g * ageFactor;
+                colors[i3 + 2] = color.b * ageFactor;
             }
 
             particleSystem.geometry.attributes.position.needsUpdate = true;
             particleSystem.geometry.attributes.color.needsUpdate = true;
+        }
+
+        function updateStreamlines() {
+            if (config.visualMode === 'particles') return;
+
+            for (let i = 0; i < streamlines.length; i++) {
+                const streamline = streamlines[i];
+
+                streamline.age++;
+
+                if (streamline.age > config.particleLife ||
+                    streamline.position.x > config.tunnelSize.width/2 ||
+                    Math.abs(streamline.position.y) > config.tunnelSize.height/2 ||
+                    Math.abs(streamline.position.z) > config.tunnelSize.depth/2) {
+
+                    streamline.position.x = -config.tunnelSize.width/2 + Math.random() * 4;
+                    streamline.position.y = (Math.random() - 0.5) * config.tunnelSize.height * 0.8;
+                    streamline.position.z = (Math.random() - 0.5) * config.tunnelSize.depth * 0.8;
+                    streamline.age = 0;
+                    streamline.currentIndex = 0;
+
+                    // 모든 점 초기화
+                    for (let j = 0; j < config.trailLength; j++) {
+                        streamline.points[j].copy(streamline.position);
+                    }
+                }
+
+                const vector = calculateVectorAtPosition(
+                    streamline.position.x,
+                    streamline.position.y,
+                    streamline.position.z
+                );
+
+                streamline.velocity.x = streamline.velocity.x * 0.9 + vector.x * 0.1;
+                streamline.velocity.y = streamline.velocity.y * 0.9 + vector.y * 0.1;
+                streamline.velocity.z = streamline.velocity.z * 0.9 + vector.z * 0.1;
+
+                streamline.position.x += streamline.velocity.x * config.timeStep;
+                streamline.position.y += streamline.velocity.y * config.timeStep;
+                streamline.position.z += streamline.velocity.z * config.timeStep;
+
+                // 스트림라인 점 업데이트
+                streamline.currentIndex = (streamline.currentIndex + 1) % config.trailLength;
+                streamline.points[streamline.currentIndex].copy(streamline.position);
+
+                // 색상 업데이트
+                const speed = streamline.velocity.length();
+                const color = getColorByMode(speed, streamline.position);
+
+                const positions = streamline.line.geometry.attributes.position.array;
+                const colors = streamline.line.geometry.attributes.color.array;
+
+                for (let j = 0; j < config.trailLength; j++) {
+                    const idx = (streamline.currentIndex - j + config.trailLength) % config.trailLength;
+                    const ageFactor = (config.trailLength - j) / config.trailLength;
+
+                    positions[j * 3] = streamline.points[idx].x;
+                    positions[j * 3 + 1] = streamline.points[idx].y;
+                    positions[j * 3 + 2] = streamline.points[idx].z;
+
+                    colors[j * 3] = color.r * ageFactor;
+                    colors[j * 3 + 1] = color.g * ageFactor;
+                    colors[j * 3 + 2] = color.b * ageFactor;
+                }
+
+                streamline.line.geometry.attributes.position.needsUpdate = true;
+                streamline.line.geometry.attributes.color.needsUpdate = true;
+            }
         }
 
         function setupEventListeners() {
@@ -349,18 +817,94 @@
                 renderer.setSize(window.innerWidth, window.innerHeight);
             });
 
-            // 풍속 조절
+            // 컨트롤 이벤트들
             document.getElementById('windSpeed').addEventListener('input', (e) => {
                 config.windSpeed = parseFloat(e.target.value);
                 document.getElementById('windSpeedValue').textContent = config.windSpeed;
             });
 
-            // 시점 리셋
+            document.getElementById('particleCount').addEventListener('input', (e) => {
+                config.particleCount = parseInt(e.target.value);
+                document.getElementById('particleCountValue').textContent = config.particleCount;
+                scene.remove(particleSystem);
+                streamlines.forEach(s => scene.remove(s.line));
+                initializeParticleSystem();
+                initializeStreamlineSystem();
+                updateVisualMode();
+            });
+
+            document.getElementById('particleSize').addEventListener('input', (e) => {
+                config.particleSize = parseFloat(e.target.value);
+                document.getElementById('particleSizeValue').textContent = config.particleSize;
+                particleSystem.material.size = config.particleSize;
+            });
+
+            document.getElementById('particleLife').addEventListener('input', (e) => {
+                config.particleLife = parseInt(e.target.value);
+                document.getElementById('particleLifeValue').textContent = config.particleLife;
+            });
+
+            document.getElementById('trailLength').addEventListener('input', (e) => {
+                config.trailLength = parseInt(e.target.value);
+                document.getElementById('trailLengthValue').textContent = config.trailLength;
+                streamlines.forEach(s => scene.remove(s.line));
+                initializeStreamlineSystem();
+                updateVisualMode();
+            });
+
+            document.getElementById('visualMode').addEventListener('change', (e) => {
+                config.visualMode = e.target.value;
+                updateVisualMode();
+            });
+
+            document.getElementById('colorMode').addEventListener('change', (e) => {
+                config.colorMode = e.target.value;
+            });
+
+            document.getElementById('objectType').addEventListener('change', (e) => {
+                createObject(e.target.value);
+            });
+
+            document.getElementById('objectScale').addEventListener('input', (e) => {
+                config.objectScale = parseFloat(e.target.value);
+                document.getElementById('objectScaleValue').textContent = config.objectScale.toFixed(1);
+                updateObjectTransform();
+            });
+
+            document.getElementById('objectRotation').addEventListener('input', (e) => {
+                config.objectRotation = parseFloat(e.target.value);
+                document.getElementById('objectRotationValue').textContent = config.objectRotation + '°';
+                updateObjectTransform();
+            });
+
             document.getElementById('resetView').addEventListener('click', () => {
-                camera.position.set(25, 10, 25);
+                camera.position.set(30, 12, 30);
                 controls.target.set(0, 0, 0);
                 controls.update();
             });
+
+            document.getElementById('pausePlay').addEventListener('click', (e) => {
+                isPaused = !isPaused;
+                e.target.textContent = isPaused ? '▶️ 재생' : '⏸️ 일시정지';
+            });
+        }
+
+        function updateVisualMode() {
+            switch(config.visualMode) {
+                case 'particles':
+                    particleSystem.visible = true;
+                    streamlines.forEach(s => s.line.visible = false);
+                    break;
+                case 'streamlines':
+                    particleSystem.visible = false;
+                    streamlines.forEach(s => s.line.visible = true);
+                    break;
+                case 'both':
+                    particleSystem.visible = true;
+                    streamlines.forEach(s => s.line.visible = true);
+                    particleSystem.material.opacity = 0.4;
+                    break;
+            }
         }
 
         // 성능 모니터링
@@ -383,21 +927,23 @@
         function animate() {
             animationId = requestAnimationFrame(animate);
 
-            // 파티클 업데이트
-            updateParticles();
+            if (!isPaused) {
+                updateParticles();
+                updateStreamlines();
+            }
 
-            // 컨트롤 업데이트
             controls.update();
-
-            // 렌더링
             renderer.render(scene, camera);
-
-            // 성능 통계
             updateStats();
         }
 
         // 초기화 실행
         init();
+
+        // 초기 시각화 모드 설정
+        setTimeout(() => {
+            updateVisualMode();
+        }, 100);
     </script>
 </body>
 </html>
