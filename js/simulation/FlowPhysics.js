@@ -27,6 +27,10 @@ export class FlowPhysics {
             wing: 0.03,
             aircraft: 0.15
         };
+
+        // 현재 객체 참조
+        this.currentObject = null;
+        this.currentObjectType = 'ahmed';
     }
 
     /**
@@ -325,6 +329,14 @@ export class FlowPhysics {
         };
         
         return (baseLengths[objectType] || 5) * scale;
+    }
+
+    /**
+     * 현재 객체 설정
+     */
+    setCurrentObject(object, objectType) {
+        this.currentObject = object;
+        this.currentObjectType = objectType;
     }
 
     /**

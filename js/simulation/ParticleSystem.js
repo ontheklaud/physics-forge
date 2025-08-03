@@ -184,7 +184,7 @@ export class ParticleSystem {
     /**
      * 파티클 업데이트
      */
-    update(flowPhysics, colorMode, colorIntensity = 1.0) {
+    update(flowPhysics, colorMode, colorModes = null, colorIntensity = 1.0) {
         if (!this.particleSystem || !this.particleSystem.visible) return;
 
         const positions = this.particleGeometry.attributes.position.array;
@@ -205,7 +205,9 @@ export class ParticleSystem {
             const flow = flowPhysics.calculateFlow(
                 particle.position.x,
                 particle.position.y,
-                particle.position.z
+                particle.position.z,
+                flowPhysics.currentObject,
+                flowPhysics.currentObjectType
             );
 
             // 관성 효과
@@ -226,7 +228,7 @@ export class ParticleSystem {
 
             // 색상 계산
             const speed = particle.velocity.length();
-            const color = this.calculateColor(speed, particle.position, colorMode, colorIntensity);
+            const color = this.calculateColor(speed, particle.position, colorMode, colorModes, colorIntensity);
             const ageFactor = 1 - (particle.age / this.config.particleLife);
 
             colors[i3] = color.r * ageFactor;
@@ -263,11 +265,13 @@ export class ParticleSystem {
     /**
      * 색상 계산 (ColorModes 모듈과 연동)
      */
-    calculateColor(speed, position, colorMode, intensity) {
-        // 이 메서드는 실제 구현에서 ColorModes 모듈을 사용하도록 수정됨
-        const normalizedSpeed = Math.min(speed / (this.config.windSpeed * 1.8), 1);
+    calculateColor(speed, position, colorMode, colorModes, intensity = 1.0) {
+        if (colorModes && colorModes.calculateColor) {
+            return colorModes.calculateColor(colorMode, speed, position, this.config.windSpeed, { intensity });
+        }
         
-        // 기본 속도 기반 색상
+        // 폴백: 기본 속도 기반 색상
+        const normalizedSpeed = Math.min(speed / (this.config.windSpeed * 1.8), 1);
         return {
             r: normalizedSpeed * intensity,
             g: (1 - normalizedSpeed * 0.6) * intensity,

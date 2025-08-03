@@ -152,19 +152,61 @@
     </script>
 
     <script type="module">
-        import * as THREE from 'three';
+        // 오류 처리 함수
+        function logError(message, error) {
+            console.error('❌ ' + message, error);
+            const errorDiv = document.createElement('div');
+            errorDiv.style.cssText = 'color: red; position: absolute; top: 50px; left: 10px; z-index: 1000; background: rgba(0,0,0,0.8); padding: 5px; border-radius: 3px; font-size: 12px; max-width: 500px;';
+            errorDiv.textContent = `${message}: ${error.message}`;
+            document.body.appendChild(errorDiv);
+        }
         
-        // 모듈 임포트
-        import { ThreeSetup } from './js/core/ThreeSetup.js';
-        import { WindTunnel } from './js/simulation/WindTunnel.js';
-        import { FlowPhysics } from './js/simulation/FlowPhysics.js';
-        import { ParticleSystem } from './js/simulation/ParticleSystem.js';
-        import { StreamlineSystem } from './js/simulation/StreamlineSystem.js';
-        import { ColorModes } from './js/visualization/ColorModes.js';
-        import { ObjectLibrary } from './js/geometry/ObjectLibrary.js';
-        import { Stats } from './js/utils/Stats.js';
+        function logInfo(message) {
+            console.log('✅ ' + message);
+            const statusEl = document.getElementById('status');
+            if (statusEl) {
+                statusEl.innerHTML += '<br>✅ ' + message;
+            }
+        }
+        
+        // 모든 모듈을 비동기로 로드하는 함수
+        async function loadModules() {
+            try {
+                logInfo('Importing Three.js...');
+                const THREE = await import('three');
+                logInfo('Three.js imported successfully');
+                
+                // 모듈 임포트
+                logInfo('Importing custom modules...');
+                const { ThreeSetup } = await import('./js/core/ThreeSetup.js');
+                const { WindTunnel } = await import('./js/simulation/WindTunnel.js');
+                const { FlowPhysics } = await import('./js/simulation/FlowPhysics.js');
+                const { ParticleSystem } = await import('./js/simulation/ParticleSystem.js');
+                const { StreamlineSystem } = await import('./js/simulation/StreamlineSystem.js');
+                const { ColorModes } = await import('./js/visualization/ColorModes.js');
+                const { ObjectLibrary } = await import('./js/geometry/ObjectLibrary.js');
+                const { Stats } = await import('./js/utils/Stats.js');
+                logInfo('All modules imported successfully');
+                
+                return {
+                    THREE: THREE.default || THREE,
+                    ThreeSetup,
+                    WindTunnel,
+                    FlowPhysics,
+                    ParticleSystem,
+                    StreamlineSystem,
+                    ColorModes,
+                    ObjectLibrary,
+                    Stats
+                };
+            } catch (importError) {
+                logError('모듈 임포트 실패', importError);
+                throw importError;
+            }
+        }
 
-        // 전역 변수
+        // 전역 변수 
+        let modules = null;
         let threeSetup, windTunnel, flowPhysics, particleSystem, streamlineSystem, stats;
         let scene, camera, renderer, controls;
         let currentObject, currentObjectType = 'ahmed';
@@ -180,22 +222,28 @@
         };
 
         // 초기화
-        function init() {
-            console.log('🚀 모듈화된 Flow Simulator 초기화...');
+        async function init() {
+            try {
+                logInfo('모듈화된 Flow Simulator 초기화 시작...');
+                
+                // 모듈 로드
+                modules = await loadModules();
+                const { THREE, ThreeSetup, WindTunnel, FlowPhysics, ParticleSystem, StreamlineSystem, ColorModes, ObjectLibrary, Stats } = modules;
 
-            // Three.js 설정
-            threeSetup = new ThreeSetup({
-                backgroundColor: 0x001122,
-                fogColor: 0x001122,
-                fogNear: 40,
-                fogFar: 120,
-                cameraPosition: { x: 35, y: 15, z: 35 },
-                enableShadows: true,
-                usePointLights: true,
-                outputColorSpace: THREE.SRGBColorSpace,
-                maxDistance: 150,
-                minDistance: 3
-            });
+                // Three.js 설정
+                logInfo('ThreeSetup 초기화 중...');
+                threeSetup = new ThreeSetup({
+                    backgroundColor: 0x001122,
+                    fogColor: 0x001122,
+                    fogNear: 40,
+                    fogFar: 120,
+                    cameraPosition: { x: 35, y: 15, z: 35 },
+                    enableShadows: true,
+                    usePointLights: true,
+                    outputColorSpace: THREE.SRGBColorSpace,
+                    maxDistance: 150,
+                    minDistance: 3
+                });
 
             const threeComponents = threeSetup.initialize();
             scene = threeComponents.scene;
@@ -257,24 +305,38 @@
             // 애니메이션 시작
             animate();
 
-            console.log('✅ 초기화 완료');
+                logInfo('초기화 완료');
+            } catch (initError) {
+                logError('초기화 실패', initError);
+                throw initError;
+            }
         }
 
         // 객체 생성
         function createObject(type) {
-            if (currentObject) {
-                scene.remove(currentObject);
+            try {
+                if (currentObject) {
+                    scene.remove(currentObject);
+                }
+
+                currentObjectType = type;
+                logInfo(`Creating object: ${type}`);
+                currentObject = ObjectLibrary.createObject(type, 'v1', config.objectScale);
+                currentObject.position.set(0, 0, 0);
+                currentObject.castShadow = true;
+                currentObject.receiveShadow = true;
+                scene.add(currentObject);
+
+                // FlowPhysics에 현재 객체 설정
+                if (flowPhysics && flowPhysics.setCurrentObject) {
+                    flowPhysics.setCurrentObject(currentObject, type);
+                    logInfo(`Object ${type} created and set in FlowPhysics`);
+                } else {
+                    logError('FlowPhysics setCurrentObject method not available', new Error('Method missing'));
+                }
+            } catch (objectError) {
+                logError(`객체 생성 실패: ${type}`, objectError);
             }
-
-            currentObjectType = type;
-            currentObject = ObjectLibrary.createObject(type, 'v1', config.objectScale);
-            currentObject.position.set(0, 0, 0);
-            currentObject.castShadow = true;
-            currentObject.receiveShadow = true;
-            scene.add(currentObject);
-
-            // FlowPhysics에 객체 타입 업데이트
-            flowPhysics.config.objectType = type;
         }
 
         // 시각화 모드 업데이트
@@ -352,14 +414,11 @@
             requestAnimationFrame(animate);
 
             if (!isPaused) {
-                // 색상 모드에 따른 함수 가져오기
-                const colorFunc = ColorModes.getColorFunction(config.colorMode);
-                
                 // 파티클 업데이트
-                particleSystem.update(flowPhysics, config.colorMode);
+                particleSystem.update(flowPhysics, config.colorMode, ColorModes);
                 
                 // 스트림라인 업데이트
-                streamlineSystem.update(flowPhysics, config.colorMode);
+                streamlineSystem.update(flowPhysics, config.colorMode, ColorModes);
             }
 
             // 렌더링
@@ -374,7 +433,16 @@
         // ColorModes.calculateColor를 사용하도록 수정해야 함)
 
         // 초기화 실행
-        init();
+        async function startApp() {
+            try {
+                await init();
+            } catch (globalError) {
+                logError('글로벌 초기화 실패', globalError);
+            }
+        }
+        
+        // 앱 시작
+        startApp();
     </script>
 </body>
 </html>

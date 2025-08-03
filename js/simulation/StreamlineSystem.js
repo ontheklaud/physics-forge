@@ -128,7 +128,7 @@ export class StreamlineSystem {
     /**
      * 스트림라인 업데이트
      */
-    update(flowPhysics, colorMode, colorIntensity = 1.0) {
+    update(flowPhysics, colorMode, colorModes = null, colorIntensity = 1.0) {
         for (let i = 0; i < this.streamlines.length; i++) {
             const streamline = this.streamlines[i];
             
@@ -145,7 +145,9 @@ export class StreamlineSystem {
             const flow = flowPhysics.calculateFlow(
                 streamline.position.x,
                 streamline.position.y,
-                streamline.position.z
+                streamline.position.z,
+                flowPhysics.currentObject,
+                flowPhysics.currentObjectType
             );
 
             // 속도 업데이트 (더 부드러운 전환)
@@ -165,7 +167,7 @@ export class StreamlineSystem {
 
             // 색상 계산
             const speed = streamline.velocity.length();
-            const color = this.calculateColor(speed, streamline.position, colorMode, colorIntensity);
+            const color = this.calculateColor(speed, streamline.position, colorMode, colorModes, colorIntensity);
 
             // 지오메트리 업데이트
             this.updateStreamlineGeometry(streamline, color);
@@ -229,11 +231,13 @@ export class StreamlineSystem {
     /**
      * 색상 계산 (ColorModes 모듈과 연동)
      */
-    calculateColor(speed, position, colorMode, intensity) {
-        // 이 메서드는 실제 구현에서 ColorModes 모듈을 사용하도록 수정됨
-        const normalizedSpeed = Math.min(speed / (this.config.windSpeed * 1.8), 1);
+    calculateColor(speed, position, colorMode, colorModes, intensity = 1.0) {
+        if (colorModes && colorModes.calculateColor) {
+            return colorModes.calculateColor(colorMode, speed, position, this.config.windSpeed, { intensity });
+        }
         
-        // 기본 속도 기반 색상
+        // 폴백: 기본 속도 기반 색상
+        const normalizedSpeed = Math.min(speed / (this.config.windSpeed * 1.8), 1);
         return {
             r: normalizedSpeed * intensity,
             g: (1 - normalizedSpeed * 0.6) * intensity,
