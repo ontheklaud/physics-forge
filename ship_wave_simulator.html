@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ship-Wave Interaction Simulator</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #001122, #003366);
+            font-family: Arial, sans-serif;
+        }
+        
+        #info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: #ffffff;
+            background: rgba(0, 20, 40, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(100, 150, 200, 0.3);
+            max-width: 350px;
+        }
+        
+        #controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            color: #ffffff;
+            background: rgba(0, 20, 40, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(100, 150, 200, 0.3);
+            width: 300px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        
+        .control-group {
+            margin: 10px 0;
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+        }
+        
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 12px;
+            color: #88ccff;
+        }
+        
+        .control-group input[type="range"] {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+        
+        .control-group select {
+            width: 100%;
+            padding: 5px;
+            background: rgba(0, 50, 100, 0.5);
+            color: white;
+            border: 1px solid #4488cc;
+            border-radius: 4px;
+        }
+        
+        button {
+            width: 100%;
+            padding: 8px;
+            margin: 5px 0;
+            background: linear-gradient(135deg, #2266aa, #4488cc);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        
+        button:hover {
+            background: linear-gradient(135deg, #3377bb, #55aadd);
+            transform: translateY(-1px);
+        }
+        
+        .section-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #66bbff;
+            margin: 15px 0 10px 0;
+            padding-bottom: 5px;
+            border-bottom: 1px solid rgba(100, 150, 200, 0.3);
+        }
+        
+        .value-display {
+            display: inline-block;
+            min-width: 50px;
+            text-align: right;
+            color: #ffaa00;
+            font-weight: bold;
+        }
+        
+        .motion-indicator {
+            display: inline-block;
+            width: 40px;
+            text-align: right;
+            font-size: 11px;
+            color: #88ccff;
+        }
+        
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        
+        .stress-legend {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 20, 40, 0.8);
+            padding: 10px;
+            border-radius: 5px;
+            color: white;
+            font-size: 12px;
+        }
+        
+        .stress-gradient {
+            width: 150px;
+            height: 20px;
+            background: linear-gradient(to right, #0000ff, #00ffff, #00ff00, #ffff00, #ff0000);
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div id="info">
+        <h3 style="margin: 0 0 10px 0; color: #88ccff;">🚢 Ship-Wave Simulator</h3>
+        <p style="margin: 5px 0; font-size: 12px;">Advanced Marine Hydrodynamics</p>
+        <p id="stats" style="margin: 5px 0; font-size: 11px;">FPS: 60</p>
+        
+        <div style="margin-top: 10px; font-size: 11px;">
+            <strong>Ship Motion (6DOF):</strong><br>
+            Surge: <span class="motion-indicator" id="surge">0.0</span> m<br>
+            Sway: <span class="motion-indicator" id="sway">0.0</span> m<br>
+            Heave: <span class="motion-indicator" id="heave">0.0</span> m<br>
+            Roll: <span class="motion-indicator" id="roll">0.0</span>°<br>
+            Pitch: <span class="motion-indicator" id="pitch">0.0</span>°<br>
+            Yaw: <span class="motion-indicator" id="yaw">0.0</span>°
+        </div>
+        
+        <div style="margin-top: 10px; font-size: 11px;">
+            <strong>Forces:</strong><br>
+            Wave Force: <span id="waveForce">0.0</span> kN<br>
+            Buoyancy: <span id="buoyancy">0.0</span> kN<br>
+            Drag: <span id="drag">0.0</span> kN
+        </div>
+    </div>
+    
+    <div id="controls">
+        <div class="section-title">🌊 Wave Parameters</div>
+        
+        <div class="control-group">
+            <label>Wave Height (m):</label>
+            <input type="range" id="waveHeight" min="0.5" max="10" value="2" step="0.1">
+            <span class="value-display" id="waveHeightValue">2.0</span>
+        </div>
+        
+        <div class="control-group">
+            <label>Wave Period (s):</label>
+            <input type="range" id="wavePeriod" min="4" max="20" value="10" step="0.5">
+            <span class="value-display" id="wavePeriodValue">10.0</span>
+        </div>
+        
+        <div class="control-group">
+            <label>Wave Direction (°):</label>
+            <input type="range" id="waveDirection" min="0" max="360" value="0" step="5">
+            <span class="value-display" id="waveDirectionValue">0</span>
+        </div>
+        
+        <div class="control-group">
+            <label>Wave Type:</label>
+            <select id="waveType">
+                <option value="regular">Regular Waves</option>
+                <option value="irregular">Irregular Sea State</option>
+                <option value="standing">Standing Wave</option>
+            </select>
+        </div>
+        
+        <div class="section-title">🚢 Ship Parameters</div>
+        
+        <div class="control-group">
+            <label>Ship Speed (knots):</label>
+            <input type="range" id="shipSpeed" min="0" max="20" value="10" step="0.5">
+            <span class="value-display" id="shipSpeedValue">10.0</span>
+        </div>
+        
+        <div class="control-group">
+            <label>Loading Condition:</label>
+            <select id="loadingCondition">
+                <option value="ballast">Ballast</option>
+                <option value="full">Full Load</option>
+                <option value="partial">Partial Load</option>
+            </select>
+        </div>
+        
+        <div class="section-title">📊 Visualization</div>
+        
+        <div class="control-group">
+            <label><input type="checkbox" id="showStress" checked> Wall Shear Stress</label>
+            <label><input type="checkbox" id="showPressure" checked> Pressure Distribution</label>
+            <label><input type="checkbox" id="showStreamlines"> Streamlines</label>
+            <label><input type="checkbox" id="showMotionPath"> Motion Path</label>
+        </div>
+        
+        <div class="control-group">
+            <label>View Mode:</label>
+            <select id="viewMode">
+                <option value="perspective">Perspective</option>
+                <option value="side">Side View</option>
+                <option value="top">Top View</option>
+                <option value="front">Front View</option>
+            </select>
+        </div>
+        
+        <button id="resetSimulation">🔄 Reset Simulation</button>
+        <button id="pauseSimulation">⏸️ Pause</button>
+    </div>
+    
+    <div class="stress-legend">
+        <div>Wall Shear Stress (Pa)</div>
+        <div class="stress-gradient"></div>
+        <div style="display: flex; justify-content: space-between;">
+            <span>0</span>
+            <span>50</span>
+            <span>100</span>
+        </div>
+    </div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="ship_wave_simulator.js"></script>
+</body>
+</html>
